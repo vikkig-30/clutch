@@ -22,6 +22,7 @@ const App = {
     if (!window.StorageManager.hasApiKey() || !window.StorageManager.hasProfile()) {
       this.showScreen('onboarding');
     } else {
+      window.StorageManager.seedDemoData();
       this.showScreen('dashboard');
     }
   },
@@ -57,6 +58,7 @@ const App = {
       
       window.StorageManager.setApiKey(key);
       window.StorageManager.setProfile({ name, college, year, field });
+      window.StorageManager.seedDemoData();
       this.showScreen('dashboard');
     });
 
@@ -97,7 +99,11 @@ const App = {
     const container = document.getElementById('tasks-container');
     container.innerHTML = '';
 
+    const digestCard = document.getElementById('dashboard-digest');
+    const digestText = document.getElementById('dashboard-digest-text');
+
     if (tasks.length === 0) {
+      if (digestCard) digestCard.classList.add('hidden');
       container.innerHTML = `
         <div class="empty-state">
           <i data-lucide="inbox"></i>
@@ -106,6 +112,37 @@ const App = {
         </div>`;
       lucide.createIcons();
       return;
+    }
+
+    // Render Daily AI Digest Card
+    if (digestCard && digestText && window.StorageManager.hasApiKey()) {
+      const tasksSummary = tasks.map(t => {
+        const status = t.status === 'completed' ? 'Completed' : 'Pending';
+        const subtasksCount = t.subtasks?.length || 0;
+        const doneCount = t.subtasks?.filter(s => s.done).length || 0;
+        const deadlineText = t.deadline ? this.fmtDeadline(t.deadline) : 'No deadline';
+        return `- "${t.title}" (${t.type}), Status: ${status}, Deadline: ${deadlineText}, Subtasks: ${doneCount}/${subtasksCount} done.`;
+      }).join('\n');
+
+      if (this.cachedDigest) {
+        digestText.innerText = this.cachedDigest;
+        digestCard.classList.remove('hidden');
+      } else {
+        digestCard.classList.remove('hidden');
+        digestText.innerHTML = '<div class="loader" style="width:14px;height:14px;"></div> Analyzing your schedule...';
+        
+        window.Agents.runDigestAgent(tasksSummary)
+          .then(reply => {
+            this.cachedDigest = reply;
+            digestText.innerText = reply;
+          })
+          .catch(err => {
+            console.error('Failed to load digest:', err);
+            digestCard.classList.add('hidden');
+          });
+      }
+    } else if (digestCard) {
+      digestCard.classList.add('hidden');
     }
 
     // Sort: pending first, then by deadline
@@ -170,11 +207,16 @@ const App = {
     card.querySelector('.btn-open-task')?.addEventListener('click', () => this.openTaskDetail(task.id));
     card.querySelector('.btn-clutch-trigger')?.addEventListener('click', () => this.openClutchMode(task.id));
     card.querySelector('.btn-reopen')?.addEventListener('click', () => {
+      this.cachedDigest = null;
       window.StorageManager.updateTask(task.id, { status: 'pending' });
       this.renderDashboard();
     });
     card.querySelector('.btn-delete')?.addEventListener('click', () => {
-      if (confirm('Delete this task?')) { window.StorageManager.deleteTask(task.id); this.renderDashboard(); }
+      if (confirm('Delete this task?')) {
+        this.cachedDigest = null;
+        window.StorageManager.deleteTask(task.id);
+        this.renderDashboard();
+      }
     });
 
     return card;
@@ -273,6 +315,7 @@ const App = {
     const titleEl = document.getElementById('preview-title');
     const title   = titleEl.value.trim() || plan.title;
 
+    this.cachedDigest = null;
     window.StorageManager.addTask({
       title, description, type, deadline: deadline || null,
       subtasks: plan.subtasks,
@@ -310,10 +353,18 @@ const App = {
     const completeBtn = document.getElementById('btn-detail-complete');
     if (task.status === 'completed') {
       completeBtn.innerText = 'Reopen';
-      completeBtn.onclick = () => { window.StorageManager.updateTask(taskId, { status: 'pending' }); this.openTaskDetail(taskId); };
+      completeBtn.onclick = () => {
+        this.cachedDigest = null;
+        window.StorageManager.updateTask(taskId, { status: 'pending' });
+        this.openTaskDetail(taskId);
+      };
     } else {
       completeBtn.innerHTML = '<i data-lucide="check"></i> Mark Complete';
-      completeBtn.onclick = () => { window.StorageManager.updateTask(taskId, { status: 'completed' }); this.showScreen('dashboard'); };
+      completeBtn.onclick = () => {
+        this.cachedDigest = null;
+        window.StorageManager.updateTask(taskId, { status: 'completed' });
+        this.showScreen('dashboard');
+      };
     }
 
     // Subtasks
@@ -393,12 +444,36 @@ const App = {
   renderChat(task) {
     const msgs = task.chatHistory || [];
     const chatLog = document.getElementById('chat-log');
-    chatLog.innerHTML = msgs.length === 0
-      ? `<div class="chat-empty">Ask your AI Coach a question about this task. It won't do your work — but it will guide you.</div>`
-      : msgs.map(m => `
-          <div class="chat-msg ${m.role}">
-            <div class="chat-bubble">${this.esc(m.content)}</div>
-          </div>`).join('');
+    
+    if (msgs.length === 0) {
+      chatLog.innerHTML = `
+        <div class="chat-empty">
+          <p>Ask your AI Coach a question about this task. It won't do your work — but it will guide you.</p>
+          <div class="chat-suggestions" style="margin-top: 1rem; display: flex; flex-direction: column; gap: 0.5rem; text-align: left; width: 100%;">
+            <button class="btn btn-secondary btn-sm chip-btn" style="text-align: left; justify-content: flex-start; width: 100%;" data-query="How do I get started on the first subtask?">🚀 How do I start?</button>
+            <button class="btn btn-secondary btn-sm chip-btn" style="text-align: left; justify-content: flex-start; width: 100%;" data-query="Can you suggest some reference links, online tools, or learning resources for this task?">📚 Suggest resources</button>
+            <button class="btn btn-secondary btn-sm chip-btn" style="text-align: left; justify-content: flex-start; width: 100%;" data-query="Help me break down the first subtask into 5-minute actionable steps.">🔍 Break down step 1</button>
+          </div>
+        </div>
+      `;
+      // Bind click handlers to suggestion chips
+      chatLog.querySelectorAll('.chip-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const query = btn.getAttribute('data-query');
+          const input = document.getElementById('chat-input');
+          if (input) {
+            input.value = query;
+            this.sendChatMessage();
+          }
+        });
+      });
+    } else {
+      chatLog.innerHTML = msgs.map(m => `
+        <div class="chat-msg ${m.role}">
+          <div class="chat-bubble">${this.esc(m.content)}</div>
+        </div>`).join('');
+    }
+    
     chatLog.scrollTop = chatLog.scrollHeight;
 
     // Setup send button (re-bind to avoid duplicates)

@@ -138,6 +138,33 @@ const StorageManager = {
     sessions.push({ id: 'sess_' + Date.now(), ...session, completedAt: new Date().toISOString() });
     localStorage.setItem(this.KEYS.SESSIONS, JSON.stringify(sessions));
     this.updateStreak();
+  },
+
+  // ── Seeding Demo Task ────────────────────────────────────
+  seedDemoData() {
+    const tasks = this.getTasks();
+    if (tasks.length > 0) return;
+
+    this.addTask({
+      title: "Calculate Area of Multi-variable Integrals",
+      type: "exam",
+      // Set deadline 20 hours from now to trigger Clutch Mode automatically
+      deadline: new Date(Date.now() + 1000 * 60 * 60 * 20).toISOString().slice(0, 16),
+      description: "Math 202: Exam preparation block covering triple integration, polar transformations, and boundary sketching.",
+      subtasks: [
+        { id: "st_demo_1", title: "Sketch the integration boundary region", description: "Plot projection equations onto the XY plane first.", estimatedMinutes: 15, done: false },
+        { id: "st_demo_2", title: "Practice coordinate change-of-variables", description: "Convert 2 integration sheets from cartesian to polar boundary limits.", estimatedMinutes: 30, done: false },
+        { id: "st_demo_3", title: "Verify Jacobian conversion values", description: "Review multi-variable derivative matrices for triple integrals.", estimatedMinutes: 20, done: false }
+      ],
+      resources: [
+        { title: "Paul's Online Math Notes", type: "article", description: "Excellent reference sheets for coordinate limits transformations." },
+        { title: "Professor Leonard (YouTube)", type: "video", description: "Clear bounds placement walkthroughs." }
+      ],
+      tips: [
+        "Always check boundary limits before integrating.",
+        "Remember the 'r' multiplier factor during polar adjustments!"
+      ]
+    });
   }
 };
 

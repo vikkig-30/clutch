@@ -185,6 +185,26 @@ Progress: ${minutesElapsed} of ${totalMinutes} minutes done.
 Current state: "${mood}"`;
 
     return await this.callGemini(systemPrompt, userPrompt, false);
+  },
+
+  // ─────────────────────────────────────────────────────────
+  // AGENT 5: DAILY AI DIGEST AGENT
+  // Input:  Summary metrics of pending tasks + name
+  // Output: Short greeting + priority advice based on deadlines
+  // ─────────────────────────────────────────────────────────
+  async runDigestAgent(tasksSummary) {
+    const systemPrompt = `You are the CLUTCH Daily Digest Agent. Your job is to analyze the student's task dashboard list and write a highly motivating, proactive welcome greeting for their home screen.
+
+Guidelines:
+- Tone: Peer coach, high-energy, empathetic, action-oriented. Address the student directly by name.
+- Length: Exactly 2 sentences.
+- First sentence: Give an energetic status check on how many tasks are pending vs done (e.g. "We have 3 tasks on our radar today, and you're already 15% through your goals!").
+- Second sentence: Give a solid recommendation on which task they should CLUTCH or work on first, explaining why based on the deadlines provided.`;
+
+    const userPrompt = `Task List Summary for analysis:
+${tasksSummary}`;
+
+    return await this.callGemini(systemPrompt, userPrompt, false);
   }
 };
 
