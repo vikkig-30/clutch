@@ -115,6 +115,26 @@
             <input type="text" id="input-field" placeholder="e.g. Computer Science" required />
           </div>
 
+          <h3 class="section-mini-title" style="margin-top: 1.75rem; margin-bottom: 0.75rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; font-size: 0.95rem; font-weight: 700; color: var(--txt-2);">Daily Routine Constraints (Skippable)</h3>
+          <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem;">
+            <div class="form-group">
+              <label for="input-sleep-start">Sleep Starts</label>
+              <input type="time" id="input-sleep-start" value="23:00" />
+            </div>
+            <div class="form-group">
+              <label for="input-sleep-end">Sleep Ends</label>
+              <input type="time" id="input-sleep-end" value="07:00" />
+            </div>
+            <div class="form-group">
+              <label for="input-class-start">Classes Start</label>
+              <input type="time" id="input-class-start" value="09:00" />
+            </div>
+            <div class="form-group">
+              <label for="input-class-end">Classes End</label>
+              <input type="time" id="input-class-end" value="16:00" />
+            </div>
+          </div>
+
           <button type="submit" class="btn btn-primary btn-full" style="margin-top: 1.5rem;">
             Let's Go <i data-lucide="arrow-right"></i>
           </button>
@@ -217,6 +237,23 @@
                 <strong>Learn a Skill</strong>
                 <span>Coding, language, design…</span>
               </button>
+              <button class="type-btn" data-type="personal">
+                <i data-lucide="check-square"></i>
+                <strong>Personal Task</strong>
+                <span>Reminders, errands, habits…</span>
+              </button>
+            </div>
+            
+            <div id="personal-toggle-group" class="form-group hidden" style="margin-top: 1.25rem; border-top: 1px solid var(--border-light); padding-top: 1rem;">
+              <label style="font-size: 0.85rem; color: var(--txt-3); text-transform: uppercase; letter-spacing: 0.05em;">Planning Method</label>
+              <div style="display: flex; gap: 1.5rem; margin-top: 0.5rem;">
+                <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; font-weight: 500; color: var(--txt); cursor: pointer;">
+                  <input type="radio" name="personal-plan-mode" value="manual" checked style="accent-color: var(--primary);" /> Save Instantly (Manual)
+                </label>
+                <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; font-weight: 500; color: var(--txt); cursor: pointer;">
+                  <input type="radio" name="personal-plan-mode" value="ai" style="accent-color: var(--primary);" /> Break down with AI Coach
+                </label>
+              </div>
             </div>
           </div>
 
@@ -543,6 +580,27 @@
                 <option value="burnout">Burnout (Exhaustion / Motivation drop)</option>
                 <option value="clarity">Concept Clarity (Unclear directions)</option>
               </select>
+            </div>
+          </div>
+
+          <h3 class="section-mini-title" style="margin-top: 2rem; margin-bottom: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem;">Daily Routine constraints</h3>
+          
+          <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin-bottom: 2rem;">
+            <div class="form-group">
+              <label for="profile-input-sleep-start">Sleep Starts</label>
+              <input type="time" id="profile-input-sleep-start" value="23:00" />
+            </div>
+            <div class="form-group">
+              <label for="profile-input-sleep-end">Sleep Ends</label>
+              <input type="time" id="profile-input-sleep-end" value="07:00" />
+            </div>
+            <div class="form-group">
+              <label for="profile-input-class-start">Classes Start</label>
+              <input type="time" id="profile-input-class-start" value="09:00" />
+            </div>
+            <div class="form-group">
+              <label for="profile-input-class-end">Classes End</label>
+              <input type="time" id="profile-input-class-end" value="16:00" />
             </div>
           </div>
 

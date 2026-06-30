@@ -119,7 +119,18 @@ const App = {
       const style   = document.getElementById('profile-input-style').value;
       const barrier = document.getElementById('profile-input-barrier').value;
 
-      window.StorageManager.setProfile({ name, college, year, field, style, barrier });
+      const sleepStart = document.getElementById('profile-input-sleep-start').value;
+      const sleepEnd   = document.getElementById('profile-input-sleep-end').value;
+      const classStart = document.getElementById('profile-input-class-start').value;
+      const classEnd   = document.getElementById('profile-input-class-end').value;
+
+      window.StorageManager.setProfile({
+        name, college, year, field, style, barrier,
+        routine: {
+          sleep: { start: sleepStart, end: sleepEnd },
+          classes: { start: classStart, end: classEnd }
+        }
+      });
       this.cachedDigest = null; // Clear cached dashboard digest to update AI coach welcome
       
       // Update header username
@@ -171,6 +182,18 @@ const App = {
     if (inputStyle) inputStyle.value = p.style || "practical";
     if (inputBarrier) inputBarrier.value = p.barrier || "procrastination";
 
+    // Populate routine inputs
+    const sleepStartEl = document.getElementById('profile-input-sleep-start');
+    const sleepEndEl   = document.getElementById('profile-input-sleep-end');
+    const classStartEl = document.getElementById('profile-input-class-start');
+    const classEndEl   = document.getElementById('profile-input-class-end');
+
+    const routine = p.routine || { sleep: { start: '23:00', end: '07:00' }, classes: { start: '09:00', end: '16:00' } };
+    if (sleepStartEl) sleepStartEl.value = routine.sleep?.start || '23:00';
+    if (sleepEndEl)   sleepEndEl.value   = routine.sleep?.end || '07:00';
+    if (classStartEl) classStartEl.value = routine.classes?.start || '09:00';
+    if (classEndEl)   classEndEl.value   = routine.classes?.end || '16:00';
+
     lucide.createIcons();
   },
 
@@ -183,7 +206,20 @@ const App = {
       const year    = document.getElementById('input-year').value;
       const field   = document.getElementById('input-field').value.trim();
 
-      window.StorageManager.setProfile({ name, college, year, field, style: 'practical', barrier: 'procrastination' });
+      const sleepStart = document.getElementById('input-sleep-start').value;
+      const sleepEnd   = document.getElementById('input-sleep-end').value;
+      const classStart = document.getElementById('input-class-start').value;
+      const classEnd   = document.getElementById('input-class-end').value;
+
+      window.StorageManager.setProfile({
+        name, college, year, field,
+        style: 'practical',
+        barrier: 'procrastination',
+        routine: {
+          sleep: { start: sleepStart, end: sleepEnd },
+          classes: { start: classStart, end: classEnd }
+        }
+      });
       window.StorageManager.seedDemoData();
       
       // Update header username
@@ -357,8 +393,15 @@ const App = {
         document.getElementById('selected-type').value = selectedType;
 
         const uploadGroup = document.getElementById('file-upload-group');
+        const personalToggle = document.getElementById('personal-toggle-group');
+        const genBtn = document.getElementById('btn-generate-plan');
+
+        // Reset toggles by default
+        if (personalToggle) personalToggle.classList.add('hidden');
+        if (genBtn) genBtn.innerHTML = '<i data-lucide="cpu"></i> Generate AI Plan';
+
         if (uploadGroup) {
-          if (selectedType === 'skill') {
+          if (selectedType === 'skill' || selectedType === 'personal') {
             uploadGroup.classList.add('hidden');
             // Clear any selected file when hiding the option
             this.selectedAssignmentFile = null;
@@ -369,6 +412,47 @@ const App = {
           } else {
             uploadGroup.classList.remove('hidden');
           }
+        }
+
+        if (selectedType === 'personal') {
+          if (personalToggle) personalToggle.classList.remove('hidden');
+          const mode = document.querySelector('input[name="personal-plan-mode"]:checked')?.value || 'manual';
+          if (genBtn) {
+            if (mode === 'manual') {
+              genBtn.innerHTML = '<i data-lucide="plus"></i> Add Personal Task';
+            } else {
+              genBtn.innerHTML = '<i data-lucide="cpu"></i> Generate AI Plan';
+            }
+          }
+        }
+
+        // Customize deadline label text
+        const deadlineLabel = document.querySelector('label[for="task-deadline"]');
+        if (deadlineLabel) {
+          if (selectedType === 'exam') {
+            deadlineLabel.innerHTML = 'Exam Date & Time <span style="color:var(--danger);">* (Required)</span>';
+          } else if (selectedType === 'assignment') {
+            deadlineLabel.innerText = 'Deadline (optional — defaults to 7 days from now)';
+          } else {
+            deadlineLabel.innerText = 'Deadline (optional)';
+          }
+        }
+
+        lucide.createIcons();
+      });
+    });
+
+    // Listen to personal mode toggles
+    document.querySelectorAll('input[name="personal-plan-mode"]').forEach(radio => {
+      radio.addEventListener('change', (e) => {
+        const genBtn = document.getElementById('btn-generate-plan');
+        if (genBtn) {
+          if (e.target.value === 'manual') {
+            genBtn.innerHTML = '<i data-lucide="plus"></i> Add Personal Task';
+          } else {
+            genBtn.innerHTML = '<i data-lucide="cpu"></i> Generate AI Plan';
+          }
+          lucide.createIcons();
         }
       });
     });
@@ -443,10 +527,52 @@ const App = {
   async generatePlan() {
     const description = document.getElementById('task-description').value.trim();
     const type        = document.getElementById('selected-type').value || 'assignment';
-    const deadline    = document.getElementById('task-deadline').value;
+    let deadline      = document.getElementById('task-deadline').value;
+
+    // ENFORCE EXAM DEADLINE RULE
+    if (type === 'exam' && !deadline) {
+      alert("Exam preparations require a deadline (specifically, the date/time of the exam)!");
+      const dlInput = document.getElementById('task-deadline');
+      if (dlInput) dlInput.focus();
+      return;
+    }
+
+    // ENFORCE ASSIGNMENT DEFAULT DEADLINE
+    if (type === 'assignment' && !deadline) {
+      // 7 days from now
+      const defaultDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      deadline = defaultDate.toISOString().slice(0, 16); // format: YYYY-MM-DDTHH:MM
+    }
 
     if (!description && !this.selectedAssignmentFile) {
       return alert('Please describe your task or upload an assignment sheet first.');
+    }
+
+    // PERSONAL MANUAL INSTANT SAVE ROUTE
+    if (type === 'personal') {
+      const mode = document.querySelector('input[name="personal-plan-mode"]:checked')?.value || 'manual';
+      if (mode === 'manual') {
+        const taskId = 'task_' + Date.now();
+        window.StorageManager.addTask({
+          id: taskId,
+          title: description.slice(0, 50) + (description.length > 50 ? '...' : ''),
+          description,
+          type: 'personal',
+          deadline: deadline || null,
+          subtasks: [],
+          resources: [],
+          tips: []
+        });
+
+        // Trigger Google Calendar Scheduling
+        this.scheduleTaskOnGoogleCalendar(taskId);
+
+        // Clear values
+        document.getElementById('task-description').value = '';
+        document.getElementById('task-deadline').value = '';
+        this.showScreen('dashboard');
+        return;
+      }
     }
 
     const btn        = document.getElementById('btn-generate-plan');
@@ -557,6 +683,9 @@ const App = {
         resources: resources,
         tips: plan.tips
       });
+
+      // Trigger Google Calendar Scheduling
+      this.scheduleTaskOnGoogleCalendar(taskId);
 
       window._pendingPlan = null;
       this.selectedAssignmentFile = null;
@@ -1115,6 +1244,141 @@ const App = {
       c.style.cssText = `background:${colors[i % colors.length]};left:${Math.random()*100}vw;animation-delay:${Math.random()*2}s;transform:rotate(${Math.random()*360}deg)`;
       container.appendChild(c);
     }
+  },
+
+  scheduleTaskOnGoogleCalendar(taskId) {
+    const token = window.StorageManager.getGoogleToken();
+    if (!token) {
+      console.warn("Google OAuth Calendar token not found. Calendar sync skipped.");
+      return;
+    }
+
+    const task = window.StorageManager.getTaskById(taskId);
+    if (!task) return;
+
+    const p = window.StorageManager.getProfile();
+    const routine = p.routine || { sleep: { start: '23:00', end: '07:00' }, classes: { start: '09:00', end: '16:00' } };
+
+    // Parse routine values into minutes of the day (0 to 1440)
+    const timeToMinutes = (tStr) => {
+      if (!tStr) return 0;
+      const parts = tStr.split(':');
+      const h = Number(parts[0] || 0);
+      const m = Number(parts[1] || 0);
+      return h * 60 + m;
+    };
+
+    const sleepStart = timeToMinutes(routine.sleep?.start || '23:00');
+    const sleepEnd   = timeToMinutes(routine.sleep?.end || '07:00');
+    const classStart = timeToMinutes(routine.classes?.start || '09:00');
+    const classEnd   = timeToMinutes(routine.classes?.end || '16:00');
+
+    // Helper to check if a specific block of minutes overlaps with constraints
+    const getConflictOffset = (date, durationMins) => {
+      const minutesSinceMidnight = date.getHours() * 60 + date.getMinutes();
+      const endMins = minutesSinceMidnight + durationMins;
+
+      // 1. Check sleep hours
+      if (sleepStart > sleepEnd) {
+        // Sleep spans overnight (e.g. 11 PM to 7 AM)
+        if (minutesSinceMidnight >= sleepStart || minutesSinceMidnight < sleepEnd ||
+            endMins >= sleepStart || endMins < sleepEnd) {
+          // Push to next morning 8:00 AM
+          const nextMorning = new Date(date);
+          if (minutesSinceMidnight >= sleepStart) {
+            nextMorning.setDate(nextMorning.getDate() + 1);
+          }
+          nextMorning.setHours(8, 0, 0, 0);
+          return nextMorning.getTime() - date.getTime();
+        }
+      } else {
+        // Sleep is same-day
+        if ((minutesSinceMidnight >= sleepStart && minutesSinceMidnight < sleepEnd) ||
+            (endMins >= sleepStart && endMins < sleepEnd)) {
+          const wakeTime = new Date(date);
+          const parts = (routine.sleep?.end || '07:00').split(':');
+          const wh = Number(parts[0] || 7);
+          wakeTime.setHours(wh + 1, 0, 0, 0);
+          return wakeTime.getTime() - date.getTime();
+        }
+      }
+
+      // 2. Check class hours
+      if ((minutesSinceMidnight >= classStart && minutesSinceMidnight < classEnd) ||
+          (endMins >= classStart && endMins < classEnd)) {
+        // Push to end of class day (e.g. 4:15 PM)
+        const postClass = new Date(date);
+        const parts = (routine.classes?.end || '16:00').split(':');
+        const ch = Number(parts[0] || 16);
+        const cm = Number(parts[1] || 0);
+        postClass.setHours(ch, cm + 15, 0, 0);
+        return postClass.getTime() - date.getTime();
+      }
+
+      return 0; // No conflict!
+    };
+
+    // Calculate free schedule slots for subtasks
+    let cursor = new Date(Date.now() + 60 * 60 * 1000); // Start scheduling 1 hour from now
+
+    // If task has a critical deadline, mark it
+    const urgency = this.getUrgency(task);
+    const isCritical = urgency.hoursLeft !== null && urgency.hoursLeft < 24;
+
+    const itemsToSchedule = task.subtasks && task.subtasks.length > 0
+      ? task.subtasks
+      : [{ title: task.title, description: task.description || 'Personal task study block', estimatedMinutes: 30 }];
+
+    // Schedule sequentially
+    (async () => {
+      for (const item of itemsToSchedule) {
+        const duration = item.estimatedMinutes || 45;
+        
+        // Find next conflict-free slot
+        let conflictOffset = getConflictOffset(cursor, duration);
+        while (conflictOffset > 0) {
+          cursor = new Date(cursor.getTime() + conflictOffset);
+          conflictOffset = getConflictOffset(cursor, duration);
+        }
+
+        const startIso = cursor.toISOString();
+        const endIso = new Date(cursor.getTime() + duration * 60 * 1000).toISOString();
+
+        const summary = isCritical ? `🚨 [CRITICAL] CLUTCH: ${item.title}` : `CLUTCH: ${item.title}`;
+        const descriptionText = `Subtask study block generated by CLUTCH for task: ${task.title}.\nAction: ${item.description || ''}`;
+
+        const event = {
+          summary,
+          description: descriptionText,
+          start: { dateTime: startIso, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+          end: { dateTime: endIso, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+          reminders: { useDefault: true }
+        };
+
+        if (isCritical) {
+          event.colorId = "11"; // Red tomato in Google Calendar
+        }
+
+        try {
+          const res = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(event)
+          });
+          if (!res.ok) {
+            console.error("Google Calendar event creation failed:", await res.text());
+          }
+        } catch (err) {
+          console.error("Failed to post event to Google Calendar API:", err);
+        }
+
+        // Add 15 mins break after each session before the next item
+        cursor = new Date(cursor.getTime() + (duration + 15) * 60 * 1000);
+      }
+    })();
   },
 
   // ── Helpers ──────────────────────────────────────────────

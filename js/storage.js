@@ -12,7 +12,8 @@ const StorageManager = {
     STREAK: 'clutch_streak',
     LAST_ACTIVE_DATE: 'clutch_last_active',
     SESSIONS: 'clutch_sessions',
-    PROFILE: 'clutch_profile'
+    PROFILE: 'clutch_profile',
+    GOOGLE_TOKEN: 'clutch_google_token'
   },
 
   // ── UID Namespace ─────────────────────────────────────────
@@ -26,7 +27,15 @@ const StorageManager = {
 
   clearLocal() {
     this.uid = '';
-    // We do not clear api_key or general settings, but clear session-level user states
+    localStorage.removeItem(this.getNamespacedKey(this.KEYS.GOOGLE_TOKEN));
+  },
+
+  setGoogleToken(token) {
+    localStorage.setItem(this.getNamespacedKey(this.KEYS.GOOGLE_TOKEN), token);
+  },
+
+  getGoogleToken() {
+    return localStorage.getItem(this.getNamespacedKey(this.KEYS.GOOGLE_TOKEN)) || '';
   },
 
   // ── API Key ──────────────────────────────────────────────

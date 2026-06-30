@@ -17,11 +17,17 @@ const Agents = {
         'postgrad': 'Postgraduate / Graduate Student'
       }[profile.year] || `${profile.year} study year`;
       
+      const routine = profile.routine || { sleep: { start: '23:00', end: '07:00' }, classes: { start: '09:00', end: '16:00' } };
+      
       profilePrefix = `Student Profile Context for Academic Personalization:
 - Name: ${profile.name}
 - Institution: ${profile.college}
 - Year of Study: ${yearText}
 - Major/Field of Study: ${profile.field}
+
+Daily Routine Constraints (DO NOT schedule study tasks during these times):
+- Sleep: ${routine.sleep?.start || '11:00 PM'} to ${routine.sleep?.end || '7:00 AM'}
+- Classes/Work: ${routine.classes?.start || '9:00 AM'} to ${routine.classes?.end || '4:00 PM'}
 
 Tailor all answers, recommendations, language style, context details, reference books, specific learning steps, and links to fit this student's specific academic level, university environment, and discipline. Address the student directly as "${profile.name}" in your responses.
 

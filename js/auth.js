@@ -8,7 +8,17 @@ const Auth = {
       alert("Firebase is not initialized. Please verify your firebaseConfig values in js/firebase.js.");
       return Promise.reject("Firebase not initialized");
     }
+    // Request Google Calendar OAuth scopes to sync study sessions
+    window.googleProvider.addScope('https://www.googleapis.com/auth/calendar.events');
+    
     return window.auth.signInWithPopup(window.googleProvider)
+      .then(result => {
+        const token = result.credential?.accessToken;
+        if (token && window.StorageManager) {
+          window.StorageManager.setGoogleToken(token);
+        }
+        return result.user;
+      })
       .catch(error => {
         console.error("Sign in failed:", error);
         alert("Sign in failed: " + error.message);
