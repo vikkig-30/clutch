@@ -292,10 +292,8 @@ const StorageManager = {
       tasks.push(doc.data());
     });
     
-    // Save to namespaced localStorage if database has items
-    if (tasks.length > 0) {
-      this.saveTasks(tasks);
-    }
+    // Save to namespaced localStorage
+    this.saveTasks(tasks);
   }
 };
 

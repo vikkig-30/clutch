@@ -257,8 +257,7 @@ const App = {
     }
 
     // Render Daily AI Digest Card
-    const hasKey = !!(window.CLUTCH_API_KEY && window.CLUTCH_API_KEY !== 'YOUR_GEMINI_API_KEY_HERE');
-    if (digestCard && digestText && hasKey) {
+    if (digestCard && digestText) {
       const tasksSummary = tasks.map(t => {
         const status = t.status === 'completed' ? 'Completed' : 'Pending';
         const subtasksCount = t.subtasks?.length || 0;
@@ -723,7 +722,7 @@ const App = {
     const { hoursLeft } = this.getUrgency(task);
     const hasActiveClutch = task.clutchTriage && task.clutchTriage.active;
     const isClutchReady = hasActiveClutch || (task.status !== 'completed' && task.deadline && hoursLeft !== null && hoursLeft < 24);
-    
+    const clutchBtn = document.getElementById('btn-detail-clutch');
     clutchBtn.style.display = isClutchReady ? 'inline-flex' : 'none';
     if (hasActiveClutch) {
       clutchBtn.innerHTML = '<i data-lucide="zap"></i> Resume Clutch';

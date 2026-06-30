@@ -45,17 +45,6 @@ const Auth = {
         if (window.StorageManager) {
           window.StorageManager.setUserId(user.uid);
           
-          // Pre-fill user profile fields dynamically if name is blank
-          const currentProfile = window.StorageManager.getProfile();
-          if (!currentProfile.name) {
-            window.StorageManager.setProfile({
-              name: user.displayName || "",
-              college: currentProfile.college || "",
-              year: currentProfile.year || "2",
-              field: currentProfile.field || ""
-            });
-          }
-          
           // Pre-sync tasks in background
           try {
             await window.StorageManager.loadFromFirestore();
