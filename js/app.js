@@ -20,44 +20,46 @@ const App = {
     this.setupFocusTimer();
     this.setupCelebration();
 
-    // Check Firebase Auth state mapping
-    if (window.Auth) {
-      window.Auth.listenAuthState(
-        (user) => {
-          // User signed in
-          const headerControls = document.getElementById('header-user-controls');
-          if (headerControls) headerControls.classList.remove('hidden');
+    // Wait until Firebase SDK fetches config and initializes
+    document.addEventListener('firebase-ready', () => {
+      if (window.Auth) {
+        window.Auth.listenAuthState(
+          (user) => {
+            // User signed in
+            const headerControls = document.getElementById('header-user-controls');
+            if (headerControls) headerControls.classList.remove('hidden');
 
-          // Populate user avatar & name in header
-          const avatarEl = document.getElementById('user-avatar');
-          const nameEl = document.getElementById('user-first-name');
-          if (avatarEl && user.photoURL) avatarEl.src = user.photoURL;
-          if (nameEl) {
-            const firstName = (user.displayName || "Student").split(' ')[0];
-            nameEl.innerText = firstName;
-          }
+            // Populate user avatar & name in header
+            const avatarEl = document.getElementById('user-avatar');
+            const nameEl = document.getElementById('user-first-name');
+            if (avatarEl && user.photoURL) avatarEl.src = user.photoURL;
+            if (nameEl) {
+              const firstName = (user.displayName || "Student").split(' ')[0];
+              nameEl.innerText = firstName;
+            }
 
-          // Pre-fill name in onboarding
-          const inputName = document.getElementById('input-name');
-          if (inputName && !inputName.value) {
-            inputName.value = user.displayName || "";
-          }
+            // Pre-fill name in onboarding
+            const inputName = document.getElementById('input-name');
+            if (inputName && !inputName.value) {
+              inputName.value = user.displayName || "";
+            }
 
-          if (!window.StorageManager.hasProfile()) {
-            this.showScreen('onboarding');
-          } else {
-            window.StorageManager.seedDemoData();
-            this.showScreen('dashboard');
+            if (!window.StorageManager.hasProfile()) {
+              this.showScreen('onboarding');
+            } else {
+              window.StorageManager.seedDemoData();
+              this.showScreen('dashboard');
+            }
+          },
+          () => {
+            // User signed out
+            const headerControls = document.getElementById('header-user-controls');
+            if (headerControls) headerControls.classList.add('hidden');
+            this.showScreen('auth-screen');
           }
-        },
-        () => {
-          // User signed out
-          const headerControls = document.getElementById('header-user-controls');
-          if (headerControls) headerControls.classList.add('hidden');
-          this.showScreen('auth-screen');
-        }
-      );
-    }
+        );
+      }
+    });
   },
 
   // ── Screen Router ────────────────────────────────────────
@@ -208,7 +210,8 @@ const App = {
     const typeIcon = { assignment: 'file-text', exam: 'book-open', skill: 'wrench' }[task.type] || 'file-text';
     const typeLabel = { assignment: 'Assignment', exam: 'Exam Prep', skill: 'Skill' }[task.type] || 'Task';
 
-    const isClutchReady = task.status !== 'completed' && task.deadline && hoursLeft !== null && hoursLeft < 24;
+    const hasActiveClutch = task.clutchTriage && task.clutchTriage.active;
+    const isClutchReady = hasActiveClutch || (task.status !== 'completed' && task.deadline && hoursLeft !== null && hoursLeft < 24);
 
     card.innerHTML = `
       <div class="task-card-header">
@@ -235,7 +238,11 @@ const App = {
         ${task.deadline ? `<span class="deadline-label"><i data-lucide="clock"></i> ${this.fmtDeadline(task.deadline)}</span>` : '<span></span>'}
         <div class="task-actions">
           ${task.status !== 'completed' ? `
-            ${isClutchReady ? `<button class="btn btn-accent btn-sm btn-clutch-trigger" data-id="${task.id}"><i data-lucide="zap"></i> Clutch</button>` : ''}
+            ${isClutchReady ? `
+              <button class="btn btn-accent btn-sm btn-clutch-trigger ${hasActiveClutch ? 'pulse-clutch' : ''}" data-id="${task.id}">
+                <i data-lucide="zap"></i> ${hasActiveClutch ? 'Resume Clutch' : 'Clutch'}
+              </button>
+            ` : ''}
             <button class="btn btn-primary btn-sm btn-open-task" data-id="${task.id}"><i data-lucide="arrow-right"></i> Open</button>
           ` : `<button class="btn btn-secondary btn-sm btn-reopen" data-id="${task.id}">Reopen</button>`}
           <button class="btn btn-danger-outline btn-icon btn-sm btn-delete" data-id="${task.id}" title="Delete"><i data-lucide="trash-2"></i></button>
@@ -383,9 +390,17 @@ const App = {
     document.getElementById('detail-deadline').innerText = task.deadline ? `Due: ${this.fmtDeadline(task.deadline)}` : 'No deadline set';
 
     const { hoursLeft } = this.getUrgency(task);
-    const clutchBtn = document.getElementById('btn-detail-clutch');
-    const isClutchReady = task.status !== 'completed' && task.deadline && hoursLeft !== null && hoursLeft < 24;
+    const hasActiveClutch = task.clutchTriage && task.clutchTriage.active;
+    const isClutchReady = hasActiveClutch || (task.status !== 'completed' && task.deadline && hoursLeft !== null && hoursLeft < 24);
+    
     clutchBtn.style.display = isClutchReady ? 'inline-flex' : 'none';
+    if (hasActiveClutch) {
+      clutchBtn.innerHTML = '<i data-lucide="zap"></i> Resume Clutch';
+      clutchBtn.classList.add('pulse-clutch');
+    } else {
+      clutchBtn.innerHTML = '<i data-lucide="zap"></i> Clutch';
+      clutchBtn.classList.remove('pulse-clutch');
+    }
     clutchBtn.onclick = () => this.openClutchMode(taskId);
 
     // Mark complete button
@@ -581,6 +596,13 @@ const App = {
       : 'No deadline set';
 
     const content = document.getElementById('clutch-content');
+
+    // If task already carries an active, incomplete clutch plan, render it immediately
+    if (task.clutchTriage && task.clutchTriage.active) {
+      this.renderClutchTriageHTML(task, task.clutchTriage);
+      return;
+    }
+
     content.innerHTML = `<div class="center-loader"><div class="loader"></div><h3>Analyzing your situation...</h3></div>`;
 
     try {
@@ -589,63 +611,114 @@ const App = {
         hoursLeft ?? 24, task.subtasks || []
       );
 
-      this.activeTriageSteps = triage.priorityActions || [];
+      const clutchTriage = {
+        active: true,
+        currentStepIndex: 0,
+        summary: triage.summary,
+        urgencyLevel: triage.urgencyLevel,
+        mindset: triage.mindset,
+        steps: triage.priorityActions || [],
+        skipThese: triage.skipThese || []
+      };
 
-      const urgColors = { manageable: 'success', tight: 'accent', critical: 'danger' };
-      const urgColor = urgColors[triage.urgencyLevel] || 'accent';
+      // Save to Firestore and LocalStorage
+      window.StorageManager.updateTask(taskId, { clutchTriage });
+      this.renderClutchTriageHTML(task, clutchTriage);
 
-      content.innerHTML = `
-        <div class="clutch-summary-card urgency-${triage.urgencyLevel}">
-          <p class="clutch-summary-text">${this.esc(triage.summary)}</p>
-        </div>
-
-        <h3 class="section-mini-title">Priority Actions</h3>
-        <div class="clutch-actions-list">
-          ${triage.priorityActions.map((a, i) => `
-            <div class="clutch-action-item">
-              <div class="clutch-action-num">${i + 1}</div>
-              <div class="clutch-action-body">
-                <strong>${this.esc(a.action)}</strong>
-                <p>${this.esc(a.why)}</p>
-              </div>
-              <span class="breakdown-time">${a.timeMinutes}m</span>
-            </div>`).join('')}
-        </div>
-
-        ${triage.skipThese?.length ? `
-          <h3 class="section-mini-title">Skip or Deprioritize</h3>
-          <ul class="skip-list">
-            ${triage.skipThese.map(s => `<li>${this.esc(s)}</li>`).join('')}
-          </ul>` : ''}
-
-        <div class="mindset-card">
-          <i data-lucide="flame"></i>
-          <p>${this.esc(triage.mindset)}</p>
-        </div>
-
-        <div class="clutch-cta-row">
-          <button class="btn btn-secondary" data-target="task-detail" id="btn-clutch-back">Back to Task</button>
-          <button class="btn btn-accent" id="btn-clutch-start-focus">
-            <i data-lucide="play"></i> Start Focus Session
-          </button>
-        </div>`;
-
-      document.getElementById('btn-clutch-back').addEventListener('click', () => this.openTaskDetail(taskId));
-      document.getElementById('btn-clutch-start-focus').addEventListener('click', () => {
-        this.timerTaskId = taskId;
-        const firstTriage = this.activeTriageSteps?.[0];
-        const customStep = firstTriage ? {
-          title: firstTriage.action,
-          description: firstTriage.why || firstTriage.description || ''
-        } : null;
-        this.launchFocusTimer(firstTriage ? firstTriage.timeMinutes : 25, task, customStep);
-      });
-
-      lucide.createIcons();
     } catch (err) {
       content.innerHTML = `<p class="error-text">Failed to run triage: ${err.message}</p>
         <button class="btn btn-secondary" data-target="dashboard">Back</button>`;
     }
+  },
+
+  renderClutchTriageHTML(task, clutchTriage) {
+    const content = document.getElementById('clutch-content');
+    const index = clutchTriage.currentStepIndex || 0;
+    const steps = clutchTriage.steps || [];
+    const currentStep = steps[index];
+
+    content.innerHTML = `
+      <div class="clutch-summary-card urgency-${clutchTriage.urgencyLevel}">
+        <p class="clutch-summary-text">${this.esc(clutchTriage.summary)}</p>
+      </div>
+
+      <div style="margin-bottom: 1.5rem; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 0.75rem;">
+        <h3 class="section-mini-title" style="margin:0;">Priority Actions Checklist</h3>
+        <span class="badge badge-sm" style="background: var(--surface-2); color: var(--txt-2); border: 1px solid var(--border-light)">
+          Step ${index + 1} of ${steps.length}
+        </span>
+      </div>
+
+      <div class="clutch-actions-list">
+        ${steps.map((a, i) => {
+          const isDone = i < index;
+          const isActive = i === index;
+          const statusClass = isDone ? 'completed-step' : isActive ? 'active-step' : 'pending-step';
+          const icon = isDone ? 'check-circle' : isActive ? 'play-circle' : 'circle';
+          
+          return `
+            <div class="clutch-action-item ${statusClass}" style="opacity: ${isDone ? 0.5 : 1}; border: 1px solid ${isActive ? 'var(--accent)' : 'var(--border)'}; padding: 1rem; border-radius: var(--rad-md); margin-bottom: 0.75rem; display: flex; align-items: flex-start; gap: 0.75rem;">
+              <i data-lucide="${icon}" style="color: ${isActive ? 'var(--accent)' : isDone ? 'var(--success)' : 'var(--txt-3)'}; flex-shrink:0; margin-top:0.15rem;"></i>
+              <div class="clutch-action-body" style="flex:1;">
+                <strong style="${isDone ? 'text-decoration: line-through;' : ''}">${this.esc(a.action)}</strong>
+                <p style="margin: 0.25rem 0 0 0; font-size: 0.85rem; color: var(--txt-2);">${this.esc(a.why)}</p>
+              </div>
+              <span class="breakdown-time" style="background: var(--surface-2); padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.8rem;">${a.timeMinutes}m</span>
+            </div>`;
+        }).join('')}
+      </div>
+
+      ${clutchTriage.skipThese?.length ? `
+        <h3 class="section-mini-title">Skip or Deprioritize</h3>
+        <ul class="skip-list">
+          ${clutchTriage.skipThese.map(s => `<li>${this.esc(s)}</li>`).join('')}
+        </ul>` : ''}
+
+      <div class="mindset-card">
+        <i data-lucide="flame"></i>
+        <p>${this.esc(clutchTriage.mindset)}</p>
+      </div>
+
+      <div class="clutch-cta-row">
+        <button class="btn btn-secondary" data-target="task-detail" id="btn-clutch-back">Back to Task</button>
+        ${currentStep ? `
+          <button class="btn btn-accent" id="btn-clutch-start-focus">
+            <i data-lucide="play"></i> Start Step ${index + 1}: ${this.esc(currentStep.action.slice(0, 20))}${currentStep.action.length > 20 ? '…' : ''}
+          </button>
+        ` : `
+          <button class="btn btn-success" id="btn-clutch-finish-all">
+            <i data-lucide="check-circle"></i> Finish Clutch Mode
+          </button>
+        `}
+      </div>`;
+
+    document.getElementById('btn-clutch-back').addEventListener('click', () => this.openTaskDetail(task.id));
+
+    if (currentStep) {
+      document.getElementById('btn-clutch-start-focus').addEventListener('click', () => {
+        this.timerTaskId = task.id;
+        const customStep = {
+          title: currentStep.action,
+          description: currentStep.why || currentStep.description || '',
+          isClutch: true,
+          stepIndex: index
+        };
+        this.launchFocusTimer(currentStep.timeMinutes, task, customStep);
+      });
+    } else {
+      document.getElementById('btn-clutch-finish-all')?.addEventListener('click', () => {
+        // Complete the clutch triage
+        window.StorageManager.updateTask(task.id, {
+          clutchTriage: { ...clutchTriage, active: false }
+        });
+        this.showScreen('celebration');
+        document.getElementById('celebration-task-title').innerText = task.title;
+        document.getElementById('celebration-duration').innerText   = "Emergency Triage Completed!";
+        this.launchConfetti();
+      });
+    }
+
+    lucide.createIcons();
   },
 
   // ── FOCUS TIMER ──────────────────────────────────────────
@@ -664,7 +737,38 @@ const App = {
 
     document.getElementById('btn-timer-stop')?.addEventListener('click', () => {
       if (confirm('End this focus session?')) {
+        const step = this.activeTimerCustomStep;
+        const taskId = this.timerTaskId;
         window.FocusTimer.stop();
+
+        if (step && step.isClutch && taskId) {
+          const task = window.StorageManager.getTaskById(taskId);
+          if (task && task.clutchTriage && task.clutchTriage.active) {
+            if (confirm('Would you like to mark this Clutch step as completed?')) {
+              const nextIndex = (task.clutchTriage.currentStepIndex || 0) + 1;
+              const hasMore = nextIndex < task.clutchTriage.steps.length;
+              
+              window.StorageManager.updateTask(taskId, {
+                clutchTriage: {
+                  ...task.clutchTriage,
+                  currentStepIndex: nextIndex,
+                  active: hasMore
+                }
+              });
+              this.cachedDigest = null; // Update digest state
+
+              if (hasMore) {
+                this.openClutchMode(taskId);
+                return;
+              }
+            } else {
+              // Exit back to Clutch screen without marking step complete
+              this.openClutchMode(taskId);
+              return;
+            }
+          }
+        }
+
         this.showScreen('dashboard');
       }
     });
@@ -705,6 +809,7 @@ const App = {
 
   launchFocusTimer(durationMinutes, task, customStep = null) {
     this.showScreen('focus-timer');
+    this.activeTimerCustomStep = customStep;
     document.getElementById('timer-task-title').innerText = task.title;
     
     const stepTitleEl = document.getElementById('timer-micro-step');
@@ -760,6 +865,30 @@ const App = {
       },
       onComplete: (summary) => {
         window.StorageManager.saveSession(summary);
+
+        const currentTask = window.StorageManager.getTaskById(task.id);
+        if (customStep && customStep.isClutch && currentTask && currentTask.clutchTriage) {
+          const nextIndex = (currentTask.clutchTriage.currentStepIndex || 0) + 1;
+          const stepsCount = currentTask.clutchTriage.steps?.length || 0;
+          const hasMore = nextIndex < stepsCount;
+
+          const updatedTriage = {
+            ...currentTask.clutchTriage,
+            currentStepIndex: nextIndex,
+            active: hasMore
+          };
+
+          window.StorageManager.updateTask(task.id, { clutchTriage: updatedTriage });
+          this.cachedDigest = null; // Clear cached digest to update dashboard state
+
+          if (hasMore) {
+            // Trigger next step prompt screen by loading clutch mode again
+            this.openClutchMode(task.id);
+            return;
+          }
+        }
+
+        // Standard completion or clutch final completion
         this.showScreen('celebration');
         document.getElementById('celebration-task-title').innerText = summary.taskTitle;
         document.getElementById('celebration-duration').innerText   = `${summary.durationMinutes} min`;
