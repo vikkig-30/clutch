@@ -5,7 +5,8 @@ Thumbs.db
 .vscode/
 .idea/
 
-# API key config — never commit the real key
+# API key configs & local files — never commit the real keys
 js/config.js
 js/firebase.js
-
+.env
+node_modules/

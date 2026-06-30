@@ -31,7 +31,7 @@ app.post('/api/gemini', async (req, res) => {
     return res.status(500).json({ error: "Gemini API key is not configured on the server backend." });
   }
 
-  const { systemPrompt, userPrompt, jsonMode } = req.body;
+  const { systemPrompt, userPrompt, jsonMode, fileData, fileMime } = req.body;
   if (!userPrompt) {
     return res.status(400).json({ error: "User prompt is required." });
   }
@@ -39,8 +39,18 @@ app.post('/api/gemini', async (req, res) => {
   const model = 'gemini-2.5-flash';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
+  const parts = [{ text: userPrompt }];
+  if (fileData && fileMime) {
+    parts.push({
+      inlineData: {
+        mimeType: fileMime,
+        data: fileData
+      }
+    });
+  }
+
   const requestBody = {
-    contents: [{ parts: [{ text: userPrompt }] }],
+    contents: [{ parts }],
     systemInstruction: { parts: [{ text: systemPrompt || "" }] },
     ...(jsonMode && { generationConfig: { responseMimeType: 'application/json' } })
   };

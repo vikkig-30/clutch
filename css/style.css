@@ -1328,3 +1328,23 @@ input[type="checkbox"].subtask-check {
   }
 }
 
+/* File Upload Zone styling */
+.file-upload-zone {
+  border: 2px dashed var(--border);
+  border-radius: var(--rad-md);
+  padding: 1.5rem 1.25rem;
+  text-align: center;
+  cursor: pointer;
+  background: transparent;
+  transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.file-upload-zone:hover {
+  border-color: var(--primary);
+  background: rgba(124, 58, 237, 0.03);
+}
+
+

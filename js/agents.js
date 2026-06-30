@@ -4,17 +4,7 @@
  */
 
 const Agents = {
-  async callGemini(systemPrompt, userPrompt, jsonMode = false) {
-    // Prefer the shared project key from config.js; fall back to user-stored key
-    const apiKey = window.CLUTCH_API_KEY
-      || (window.StorageManager ? window.StorageManager.getApiKey() : '');
-    if (!apiKey || apiKey === 'YOUR_GEMINI_API_KEY_HERE') {
-      throw new Error('API key not configured. Please set window.CLUTCH_API_KEY in js/config.js');
-    }
-
-    const model = 'gemini-2.5-flash';
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-
+  async callGemini(systemPrompt, userPrompt, jsonMode = false, fileData = null, fileMime = null) {
     // Inject student profile context if available
     const profile = window.StorageManager ? window.StorageManager.getProfile() : {};
     let profilePrefix = '';
@@ -38,37 +28,35 @@ Tailor all answers, recommendations, language style, context details, reference 
 `;
     }
 
-    const requestBody = {
-      contents: [{ parts: [{ text: userPrompt }] }],
-      systemInstruction: { parts: [{ text: profilePrefix + systemPrompt }] },
-      ...(jsonMode && { generationConfig: { responseMimeType: 'application/json' } })
-    };
-
-    const response = await fetch(url, {
+    const response = await fetch('/api/gemini', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(requestBody)
+      body: JSON.stringify({
+        systemPrompt: profilePrefix + systemPrompt,
+        userPrompt,
+        jsonMode,
+        fileData,
+        fileMime
+      })
     });
 
     if (!response.ok) {
       const err = await response.json().catch(() => ({}));
-      throw new Error(err.error?.message || `HTTP ${response.status}`);
+      throw new Error(err.error || `HTTP ${response.status}`);
     }
 
     const data = await response.json();
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) throw new Error('Empty response from Gemini.');
-    return jsonMode ? JSON.parse(text.trim()) : text.trim();
+    return data.result;
   },
 
   // ─────────────────────────────────────────────────────────
   // AGENT 1: AUTO-PLAN AGENT
-  // Input:  Plain-English description + task type
+  // Input:  Plain-English description + task type + optional attachment
   // Output: title, subtasks[], resources[], tips[]
   // ─────────────────────────────────────────────────────────
-  async runAutoPlanAgent(description, taskType) {
-    const systemPrompt = `You are the CLUTCH Auto-Plan Agent. A student will describe a task in plain English.
-Your job is to parse it and generate a structured action plan.
+  async runAutoPlanAgent(description, taskType, fileData = null, fileMime = null) {
+    const systemPrompt = `You are the CLUTCH Auto-Plan Agent. A student will describe a task in plain English and optionally upload an assignment sheet PDF or screenshot.
+Your job is to parse it, extract key deliverables, and generate a structured action plan.
 
 Task Type context:
 - "assignment": essay, project, report, coding homework, presentation
@@ -82,7 +70,7 @@ CRITICAL RULES:
 4. For skills: break into learning milestones (fundamentals → guided practice → mini-project → apply)
 5. Each subtask must take 15-60 minutes.
 6. Resources must be real, specific, and freely available (YouTube channels, websites, book chapters).
-7. Extract or infer the title from the description.
+7. Extract or infer the title from the description or uploaded document.
 
 Return a JSON object with this exact structure:
 {
@@ -96,8 +84,8 @@ Return a JSON object with this exact structure:
   "tips": ["Quick actionable tip 1", "Quick actionable tip 2"]
 }`;
 
-    const userPrompt = `Task Type: ${taskType}\nStudent's Description: "${description}"`;
-    return await this.callGemini(systemPrompt, userPrompt, true);
+    const userPrompt = `Task Type: ${taskType}\nStudent's Description: "${description}"\n${fileData ? '[A file has been attached. Extract and prioritize its requirements.]' : ''}`;
+    return await this.callGemini(systemPrompt, userPrompt, true, fileData, fileMime);
   },
 
   // ─────────────────────────────────────────────────────────

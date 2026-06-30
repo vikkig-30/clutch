@@ -357,6 +357,53 @@ const App = {
       });
     });
 
+    // File input handlers
+    const fileZone = document.getElementById('file-upload-zone');
+    const fileInput = document.getElementById('task-file-upload');
+    const filePreview = document.getElementById('file-upload-preview');
+    const previewName = document.getElementById('file-preview-name');
+    const removeFileBtn = document.getElementById('btn-remove-file');
+
+    this.selectedAssignmentFile = null;
+
+    fileZone?.addEventListener('click', (e) => {
+      if (e.target.closest('#file-upload-preview') || e.target.closest('#btn-remove-file')) return;
+      fileInput?.click();
+    });
+
+    // Drag-over styling
+    fileZone?.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      fileZone.style.borderColor = 'var(--primary)';
+      fileZone.style.background = 'rgba(124, 58, 237, 0.05)';
+    });
+
+    fileZone?.addEventListener('dragleave', () => {
+      fileZone.style.borderColor = 'var(--border)';
+      fileZone.style.background = 'transparent';
+    });
+
+    fileZone?.addEventListener('drop', (e) => {
+      e.preventDefault();
+      fileZone.style.borderColor = 'var(--border)';
+      fileZone.style.background = 'transparent';
+      
+      const file = e.dataTransfer?.files?.[0];
+      if (file) this.handleFileSelected(file);
+    });
+
+    fileInput?.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      if (file) this.handleFileSelected(file);
+    });
+
+    removeFileBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.selectedAssignmentFile = null;
+      if (fileInput) fileInput.value = '';
+      filePreview?.classList.add('hidden');
+    });
+
     // AI Generate Plan button
     document.getElementById('btn-generate-plan')?.addEventListener('click', () => this.generatePlan());
 
@@ -364,23 +411,57 @@ const App = {
     document.getElementById('btn-save-task')?.addEventListener('click', () => this.saveGeneratedTask());
   },
 
+  handleFileSelected(file) {
+    if (file.size > 4 * 1024 * 1024) {
+      alert("File size exceeds 4MB. Please upload a smaller PDF or image.");
+      return;
+    }
+    this.selectedAssignmentFile = file;
+    const filePreview = document.getElementById('file-upload-preview');
+    const previewName = document.getElementById('file-preview-name');
+    if (previewName) previewName.innerText = file.name;
+    filePreview?.classList.remove('hidden');
+    lucide.createIcons();
+  },
+
   async generatePlan() {
     const description = document.getElementById('task-description').value.trim();
     const type        = document.getElementById('selected-type').value || 'assignment';
     const deadline    = document.getElementById('task-deadline').value;
 
-    if (!description) return alert('Please describe your task first.');
+    if (!description && !this.selectedAssignmentFile) {
+      return alert('Please describe your task or upload an assignment sheet first.');
+    }
 
     const btn        = document.getElementById('btn-generate-plan');
     const preview    = document.getElementById('plan-preview');
     const loader     = document.getElementById('plan-loader');
+    const loaderText = loader?.querySelector('p');
 
     btn.disabled = true;
     preview.classList.add('hidden');
     loader.classList.remove('hidden');
 
     try {
-      const plan = await window.Agents.runAutoPlanAgent(description, type);
+      let fileData = null;
+      let fileMime = null;
+
+      if (this.selectedAssignmentFile) {
+        if (loaderText) loaderText.innerText = "Scanning document and parsing instructions...";
+        const file = this.selectedAssignmentFile;
+        fileMime = file.type;
+        
+        fileData = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result.split(',')[1]);
+          reader.onerror = e => reject(e);
+          reader.readAsDataURL(file);
+        });
+      } else {
+        if (loaderText) loaderText.innerText = "AI is building your study plan...";
+      }
+
+      const plan = await window.Agents.runAutoPlanAgent(description, type, fileData, fileMime);
       window._pendingPlan = { plan, type, deadline, description };
 
       // Populate preview
@@ -418,28 +499,67 @@ const App = {
       alert('Failed to generate plan: ' + err.message);
     } finally {
       btn.disabled = false;
+      if (loaderText) loaderText.innerText = "AI is building your plan...";
     }
   },
 
-  saveGeneratedTask() {
+  async saveGeneratedTask() {
     if (!window._pendingPlan) return alert('Please generate a plan first.');
     const { plan, type, deadline, description } = window._pendingPlan;
     const titleEl = document.getElementById('preview-title');
     const title   = titleEl.value.trim() || plan.title;
 
-    this.cachedDigest = null;
-    window.StorageManager.addTask({
-      title, description, type, deadline: deadline || null,
-      subtasks: plan.subtasks,
-      resources: plan.resources,
-      tips: plan.tips
-    });
+    const btn = document.getElementById('btn-save-task');
+    btn.disabled = true;
+    btn.innerHTML = '<div class="loader" style="width:14px;height:14px;display:inline-block;margin-right:0.5rem;"></div> Uploading attachments...';
 
-    window._pendingPlan = null;
-    document.getElementById('task-description').value = '';
-    document.getElementById('task-deadline').value    = '';
-    document.getElementById('plan-preview').classList.add('hidden');
-    this.showScreen('dashboard');
+    const taskId = 'task_' + Date.now();
+    const resources = [...(plan.resources || [])];
+
+    try {
+      // Upload attached files to Firebase Storage if present
+      if (this.selectedAssignmentFile) {
+        const file = this.selectedAssignmentFile;
+        const downloadUrl = await window.StorageManager.uploadTaskAttachment(taskId, file, file.name);
+        
+        resources.push({
+          title: `Attached: ${file.name}`,
+          type: 'tool',
+          description: 'Original uploaded assignment sheet/screenshot document.',
+          url: downloadUrl
+        });
+      }
+
+      this.cachedDigest = null;
+      window.StorageManager.addTask({
+        id: taskId,
+        title,
+        description,
+        type,
+        deadline: deadline || null,
+        subtasks: plan.subtasks,
+        resources: resources,
+        tips: plan.tips
+      });
+
+      window._pendingPlan = null;
+      this.selectedAssignmentFile = null;
+      document.getElementById('task-description').value = '';
+      document.getElementById('task-deadline').value    = '';
+      
+      const filePreview = document.getElementById('file-upload-preview');
+      if (filePreview) filePreview.classList.add('hidden');
+
+      document.getElementById('plan-preview').classList.add('hidden');
+      this.showScreen('dashboard');
+    } catch (error) {
+      console.error("Task save failed:", error);
+      alert("Failed to save task: " + error.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '<i data-lucide="save"></i> Save Task';
+      lucide.createIcons();
+    }
   },
 
   // ── TASK DETAIL ──────────────────────────────────────────

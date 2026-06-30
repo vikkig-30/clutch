@@ -72,7 +72,7 @@ const StorageManager = {
   addTask(task) {
     const tasks = this.getTasks();
     const newTask = {
-      id: 'task_' + Date.now(),
+      id: task.id || 'task_' + Date.now(),
       title: task.title,
       description: task.description || '',
       type: task.type || 'assignment',   // assignment | exam | skill
@@ -241,6 +241,19 @@ const StorageManager = {
     const sessions = this.getSessions();
     window.db.collection('users').doc(this.uid).set({ sessions }, { merge: true })
       .catch(e => console.error("Firestore syncSessions error:", e));
+  },
+
+  // ── FIREBASE STORAGE SYNC ──────────────────────────────────
+  async uploadTaskAttachment(taskId, file, fileName) {
+    if (!this.uid || !window.storage) {
+      return Promise.reject("Firebase Storage not initialized or user not logged in");
+    }
+    const storageRef = window.storage.ref();
+    const fileRef = storageRef.child(`users/${this.uid}/tasks/${taskId}/attachments/${fileName}`);
+    
+    // Upload file
+    const snapshot = await fileRef.put(file);
+    return await snapshot.ref.getDownloadURL();
   },
 
   // ── INITIAL DOWNLOAD & SYNC (ON SIGN IN) ──────────────────

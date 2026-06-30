@@ -232,6 +232,25 @@
               <label for="task-deadline">Deadline (optional — helps Clutch Mode)</label>
               <input type="datetime-local" id="task-deadline" />
             </div>
+
+            <div class="form-group" style="margin-top: 1.25rem; margin-bottom: 1.5rem;">
+              <label>Upload Assignment Sheet (optional — triggers PDF/Image scan)</label>
+              <div class="file-upload-zone" id="file-upload-zone">
+                <i data-lucide="upload-cloud" style="width: 32px; height: 32px; color: var(--primary); margin-bottom: 0.5rem;"></i>
+                <p style="margin: 0; font-size: 0.9rem; font-weight: 500;">Drag & drop file or click to select</p>
+                <span style="font-size: 0.75rem; color: var(--txt-3); display: block; margin-top: 0.25rem;">Supports PDF, PNG, JPG (Max 4MB)</span>
+                <input type="file" id="task-file-upload" accept=".pdf,image/*" style="display:none;" />
+                
+                <div id="file-upload-preview" class="file-preview hidden" style="margin-top: 1rem; display: inline-flex; align-items: center; gap: 0.5rem; background: var(--surface); border: 1px solid var(--border-light); padding: 0.5rem 1rem; border-radius: var(--rad-sm);">
+                  <i data-lucide="file-text" style="color: var(--accent); width: 18px; height: 18px;"></i>
+                  <span id="file-preview-name" style="font-size: 0.85rem; font-weight: 600; color: var(--txt); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">assignment.pdf</span>
+                  <button type="button" class="btn btn-ghost btn-icon btn-xs" id="btn-remove-file" style="margin-left: 0.5rem;" title="Remove file">
+                    <i data-lucide="x" style="width: 12px; height: 12px;"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <button class="btn btn-primary btn-full" id="btn-generate-plan">
               <i data-lucide="cpu"></i> Generate AI Plan
             </button>
@@ -575,6 +594,7 @@
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-storage-compat.js"></script>
 
   <script src="js/firebase.js"></script>
   <script src="js/auth.js"></script>
