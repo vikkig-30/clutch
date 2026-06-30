@@ -14,16 +14,49 @@ const App = {
   // ── Boot ─────────────────────────────────────────────────
   init() {
     this.setupNav();
+    this.setupAuth();
     this.setupOnboarding();
     this.setupCreateTask();
     this.setupFocusTimer();
     this.setupCelebration();
 
-    if (!window.StorageManager.hasProfile()) {
-      this.showScreen('onboarding');
-    } else {
-      window.StorageManager.seedDemoData();
-      this.showScreen('dashboard');
+    // Check Firebase Auth state mapping
+    if (window.Auth) {
+      window.Auth.listenAuthState(
+        (user) => {
+          // User signed in
+          const headerControls = document.getElementById('header-user-controls');
+          if (headerControls) headerControls.classList.remove('hidden');
+
+          // Populate user avatar & name in header
+          const avatarEl = document.getElementById('user-avatar');
+          const nameEl = document.getElementById('user-first-name');
+          if (avatarEl && user.photoURL) avatarEl.src = user.photoURL;
+          if (nameEl) {
+            const firstName = (user.displayName || "Student").split(' ')[0];
+            nameEl.innerText = firstName;
+          }
+
+          // Pre-fill name in onboarding
+          const inputName = document.getElementById('input-name');
+          if (inputName && !inputName.value) {
+            inputName.value = user.displayName || "";
+          }
+
+          if (!window.StorageManager.hasProfile()) {
+            this.showScreen('onboarding');
+          } else {
+            window.StorageManager.seedDemoData();
+            this.showScreen('dashboard');
+          }
+        },
+        () => {
+          // User signed out
+          const headerControls = document.getElementById('header-user-controls');
+          if (headerControls) headerControls.classList.add('hidden');
+          this.showScreen('auth-screen');
+        }
+      );
     }
   },
 
@@ -41,6 +74,21 @@ const App = {
     document.addEventListener('click', e => {
       const btn = e.target.closest('[data-target]');
       if (btn) this.showScreen(btn.getAttribute('data-target'));
+    });
+  },
+
+  // ── AUTH SIGN-IN ─────────────────────────────────────────
+  setupAuth() {
+    document.getElementById('btn-google-signin')?.addEventListener('click', () => {
+      if (window.Auth) {
+        window.Auth.signInWithGoogle();
+      }
+    });
+
+    document.getElementById('btn-signout')?.addEventListener('click', () => {
+      if (window.Auth && confirm("Sign out of CLUTCH?")) {
+        window.Auth.signOut();
+      }
     });
   },
 
@@ -72,6 +120,7 @@ const App = {
           year:    p.year,
           field:   newField   !== null ? newField   : p.field
         });
+        this.cachedDigest = null; // Reset cache to update welcome message
         alert('Profile updated!');
       }
     });

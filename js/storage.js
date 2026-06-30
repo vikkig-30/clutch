@@ -1,9 +1,11 @@
 /**
- * CLUTCH localStorage Manager — v2
- * Tasks now have type, subtasks, resources, chat history
+ * CLUTCH Storage Manager — v3 (Firebase & LocalStorage hybrid)
+ * Syncs user data to Firestore in the background while caching locally.
  */
 
 const StorageManager = {
+  uid: '',
+
   KEYS: {
     API_KEY: 'clutch_api_key',
     TASKS: 'clutch_tasks',
@@ -11,6 +13,20 @@ const StorageManager = {
     LAST_ACTIVE_DATE: 'clutch_last_active',
     SESSIONS: 'clutch_sessions',
     PROFILE: 'clutch_profile'
+  },
+
+  // ── UID Namespace ─────────────────────────────────────────
+  setUserId(uid) {
+    this.uid = uid || '';
+  },
+
+  getNamespacedKey(key) {
+    return this.uid ? `${key}_${this.uid}` : key;
+  },
+
+  clearLocal() {
+    this.uid = '';
+    // We do not clear api_key or general settings, but clear session-level user states
   },
 
   // ── API Key ──────────────────────────────────────────────
@@ -21,11 +37,15 @@ const StorageManager = {
 
   // ── Profile ──────────────────────────────────────────────
   getProfile() {
-    try { return JSON.parse(localStorage.getItem(this.KEYS.PROFILE) || '{}'); }
-    catch(e) { return {}; }
+    try {
+      return JSON.parse(localStorage.getItem(this.getNamespacedKey(this.KEYS.PROFILE)) || '{}');
+    } catch(e) {
+      return {};
+    }
   },
   setProfile(p) {
-    localStorage.setItem(this.KEYS.PROFILE, JSON.stringify(p));
+    localStorage.setItem(this.getNamespacedKey(this.KEYS.PROFILE), JSON.stringify(p));
+    this.syncProfileToFirestore(p);
   },
   hasProfile() {
     const p = this.getProfile();
@@ -34,12 +54,15 @@ const StorageManager = {
 
   // ── Tasks ────────────────────────────────────────────────
   getTasks() {
-    try { return JSON.parse(localStorage.getItem(this.KEYS.TASKS) || '[]'); }
-    catch (e) { return []; }
+    try {
+      return JSON.parse(localStorage.getItem(this.getNamespacedKey(this.KEYS.TASKS)) || '[]');
+    } catch (e) {
+      return [];
+    }
   },
 
   saveTasks(tasks) {
-    localStorage.setItem(this.KEYS.TASKS, JSON.stringify(tasks));
+    localStorage.setItem(this.getNamespacedKey(this.KEYS.TASKS), JSON.stringify(tasks));
   },
 
   getTaskById(id) {
@@ -58,11 +81,12 @@ const StorageManager = {
       subtasks: task.subtasks || [],
       resources: task.resources || [],
       tips: task.tips || [],
-      chatHistory: [],
+      chatHistory: task.chatHistory || [],
       createdAt: new Date().toISOString()
     };
     tasks.push(newTask);
     this.saveTasks(tasks);
+    this.syncTaskToFirestore(newTask);
     return newTask;
   },
 
@@ -71,7 +95,11 @@ const StorageManager = {
       t.id === taskId ? { ...t, ...updates } : t
     );
     this.saveTasks(tasks);
-    return tasks.find(t => t.id === taskId);
+    const updated = tasks.find(t => t.id === taskId);
+    if (updated) {
+      this.syncTaskToFirestore(updated);
+    }
+    return updated;
   },
 
   toggleSubtask(taskId, subtaskId) {
@@ -85,6 +113,10 @@ const StorageManager = {
       };
     });
     this.saveTasks(tasks);
+    const updated = tasks.find(t => t.id === taskId);
+    if (updated) {
+      this.syncTaskToFirestore(updated);
+    }
   },
 
   addChatMessage(taskId, role, content) {
@@ -94,20 +126,26 @@ const StorageManager = {
       return { ...t, chatHistory: [...(t.chatHistory || []), msg] };
     });
     this.saveTasks(tasks);
+    const updated = tasks.find(t => t.id === taskId);
+    if (updated) {
+      this.syncTaskToFirestore(updated);
+    }
   },
 
   deleteTask(taskId) {
     this.saveTasks(this.getTasks().filter(t => t.id !== taskId));
+    this.deleteTaskFromFirestore(taskId);
   },
 
   // ── Streak ───────────────────────────────────────────────
   getStreak() {
-    return parseInt(localStorage.getItem(this.KEYS.STREAK) || '0', 10);
+    return parseInt(localStorage.getItem(this.getNamespacedKey(this.KEYS.STREAK)) || '0', 10);
   },
 
   updateStreak() {
     const today = new Date().toDateString();
-    const last  = localStorage.getItem(this.KEYS.LAST_ACTIVE_DATE);
+    const lastKey = this.getNamespacedKey(this.KEYS.LAST_ACTIVE_DATE);
+    const last  = localStorage.getItem(lastKey);
     let streak  = this.getStreak();
 
     if (!last) {
@@ -122,22 +160,27 @@ const StorageManager = {
         : 1;
     }
 
-    localStorage.setItem(this.KEYS.STREAK, streak);
-    localStorage.setItem(this.KEYS.LAST_ACTIVE_DATE, today);
+    localStorage.setItem(this.getNamespacedKey(this.KEYS.STREAK), streak);
+    localStorage.setItem(lastKey, today);
+    this.syncStatsToFirestore();
     return streak;
   },
 
   // ── Sessions ─────────────────────────────────────────────
   getSessions() {
-    try { return JSON.parse(localStorage.getItem(this.KEYS.SESSIONS) || '[]'); }
-    catch (e) { return []; }
+    try {
+      return JSON.parse(localStorage.getItem(this.getNamespacedKey(this.KEYS.SESSIONS)) || '[]');
+    } catch (e) {
+      return [];
+    }
   },
 
   saveSession(session) {
     const sessions = this.getSessions();
     sessions.push({ id: 'sess_' + Date.now(), ...session, completedAt: new Date().toISOString() });
-    localStorage.setItem(this.KEYS.SESSIONS, JSON.stringify(sessions));
+    localStorage.setItem(this.getNamespacedKey(this.KEYS.SESSIONS), JSON.stringify(sessions));
     this.updateStreak();
+    this.syncSessionsToFirestore();
   },
 
   // ── Seeding Demo Task ────────────────────────────────────
@@ -148,7 +191,6 @@ const StorageManager = {
     this.addTask({
       title: "Calculate Area of Multi-variable Integrals",
       type: "exam",
-      // Set deadline 20 hours from now to trigger Clutch Mode automatically
       deadline: new Date(Date.now() + 1000 * 60 * 60 * 20).toISOString().slice(0, 16),
       description: "Math 202: Exam preparation block covering triple integration, polar transformations, and boundary sketching.",
       subtasks: [
@@ -165,6 +207,73 @@ const StorageManager = {
         "Remember the 'r' multiplier factor during polar adjustments!"
       ]
     });
+  },
+
+  // ── FIRESTORE SYNC HELPERS (FIRE-AND-FORGET BACKGROUND WRITES) ──
+  syncProfileToFirestore(profile) {
+    if (!this.uid || !window.db) return;
+    window.db.collection('users').doc(this.uid).set({ profile }, { merge: true })
+      .catch(e => console.error("Firestore syncProfile error:", e));
+  },
+
+  syncTaskToFirestore(task) {
+    if (!this.uid || !window.db) return;
+    window.db.collection('users').doc(this.uid).collection('tasks').doc(task.id).set(task)
+      .catch(e => console.error("Firestore syncTask error:", e));
+  },
+
+  deleteTaskFromFirestore(taskId) {
+    if (!this.uid || !window.db) return;
+    window.db.collection('users').doc(this.uid).collection('tasks').doc(taskId).delete()
+      .catch(e => console.error("Firestore deleteTask error:", e));
+  },
+
+  syncStatsToFirestore() {
+    if (!this.uid || !window.db) return;
+    const streak = this.getStreak();
+    const lastActive = localStorage.getItem(this.getNamespacedKey(this.KEYS.LAST_ACTIVE_DATE)) || '';
+    window.db.collection('users').doc(this.uid).set({ stats: { streak, lastActive } }, { merge: true })
+      .catch(e => console.error("Firestore syncStats error:", e));
+  },
+
+  syncSessionsToFirestore() {
+    if (!this.uid || !window.db) return;
+    const sessions = this.getSessions();
+    window.db.collection('users').doc(this.uid).set({ sessions }, { merge: true })
+      .catch(e => console.error("Firestore syncSessions error:", e));
+  },
+
+  // ── INITIAL DOWNLOAD & SYNC (ON SIGN IN) ──────────────────
+  async loadFromFirestore() {
+    if (!this.uid || !window.db) return;
+
+    // Load profile, stats, sessions
+    const userDoc = await window.db.collection('users').doc(this.uid).get();
+    if (userDoc.exists) {
+      const data = userDoc.data();
+      if (data.profile) {
+        localStorage.setItem(this.getNamespacedKey(this.KEYS.PROFILE), JSON.stringify(data.profile));
+      }
+      if (data.stats) {
+        if (data.stats.streak) localStorage.setItem(this.getNamespacedKey(this.KEYS.STREAK), data.stats.streak);
+        if (data.stats.lastActive) localStorage.setItem(this.getNamespacedKey(this.KEYS.LAST_ACTIVE_DATE), data.stats.lastActive);
+      }
+      if (data.sessions) {
+        localStorage.setItem(this.getNamespacedKey(this.KEYS.SESSIONS), JSON.stringify(data.sessions));
+      }
+    }
+
+    // Load tasks list
+    const tasksSnapshot = await window.db.collection('users').doc(this.uid).collection('tasks').get();
+    const tasks = [];
+    tasksSnapshot.forEach(doc => {
+      tasks.push(doc.data());
+    });
+    
+    // Save to namespaced localStorage if database has items
+    if (tasks.length > 0) {
+      this.saveTasks(tasks);
+    }
   }
 };
 

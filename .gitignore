@@ -7,3 +7,5 @@ Thumbs.db
 
 # API key config — never commit the real key
 js/config.js
+js/firebase.js
+
