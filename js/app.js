@@ -353,7 +353,23 @@ const App = {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.type-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
-        document.getElementById('selected-type').value = btn.dataset.type;
+        const selectedType = btn.dataset.type;
+        document.getElementById('selected-type').value = selectedType;
+
+        const uploadGroup = document.getElementById('file-upload-group');
+        if (uploadGroup) {
+          if (selectedType === 'skill') {
+            uploadGroup.classList.add('hidden');
+            // Clear any selected file when hiding the option
+            this.selectedAssignmentFile = null;
+            const fileInput = document.getElementById('task-file-upload');
+            if (fileInput) fileInput.value = '';
+            const filePreview = document.getElementById('file-upload-preview');
+            if (filePreview) filePreview.classList.add('hidden');
+          } else {
+            uploadGroup.classList.remove('hidden');
+          }
+        }
       });
     });
 
