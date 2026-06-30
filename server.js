@@ -7,7 +7,7 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
 
 // Serve static frontend files
 app.use(express.static(path.join(__dirname, '.')));
@@ -101,4 +101,15 @@ app.listen(PORT, () => {
   console.log(`=================================================`);
   console.log(`🚀 CLUTCH server running on: http://localhost:${PORT}`);
   console.log(`=================================================`);
+
+  // Startup environment variable checks
+  const missing = [];
+  if (!process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY === 'YOUR_GEMINI_API_KEY_HERE') missing.push('GEMINI_API_KEY');
+  if (!process.env.FIREBASE_API_KEY) missing.push('FIREBASE_API_KEY');
+  if (!process.env.FIREBASE_PROJECT_ID) missing.push('FIREBASE_PROJECT_ID');
+  if (missing.length > 0) {
+    console.warn(`⚠️  WARNING: The following environment variables are not set: ${missing.join(', ')}`);
+    console.warn(`   Firebase will not initialize and AI features will be disabled.`);
+    console.warn(`   Set them in your .env file (local) or Cloud Run Variables (production).`);
+  }
 });

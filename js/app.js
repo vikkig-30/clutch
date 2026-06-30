@@ -83,9 +83,15 @@ const App = {
 
   // ── AUTH SIGN-IN ─────────────────────────────────────────
   setupAuth() {
-    document.getElementById('btn-google-signin')?.addEventListener('click', () => {
+    document.getElementById('btn-google-signin')?.addEventListener('click', (e) => {
       if (window.Auth) {
-        window.Auth.signInWithGoogle();
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.innerHTML = '<div class="loader" style="width:16px;height:16px;display:inline-block;"></div> Signing in...';
+        window.Auth.signInWithGoogle().catch(() => {
+          btn.disabled = false;
+          btn.innerHTML = '<img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" style="width:18px;height:18px;"> Continue with Google';
+        });
       }
     });
 
@@ -1391,7 +1397,13 @@ const App = {
             body: JSON.stringify(event)
           });
           if (!res.ok) {
-            console.error("Google Calendar event creation failed:", await res.text());
+            const errText = await res.text();
+            if (res.status === 401) {
+              console.warn('Google Calendar token expired. Please sign out and sign back in to re-authorize calendar access.');
+              // Stop scheduling — token is invalid for all subsequent calls too
+              return;
+            }
+            console.error("Google Calendar event creation failed:", errText);
           }
         } catch (err) {
           console.error("Failed to post event to Google Calendar API:", err);

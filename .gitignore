@@ -7,6 +7,5 @@ Thumbs.db
 
 # API key configs & local files — never commit the real keys
 js/config.js
-js/firebase.js
 .env
 node_modules/
