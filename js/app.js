@@ -1317,23 +1317,46 @@ const App = {
       return 0; // No conflict!
     };
 
-    // Calculate free schedule slots for subtasks
-    let cursor = new Date(Date.now() + 60 * 60 * 1000); // Start scheduling 1 hour from now
+    // Calculate workload distribution days bounds
+    const itemsToSchedule = task.subtasks && task.subtasks.length > 0
+      ? task.subtasks
+      : [{ title: task.title, description: task.description || 'Personal task study block', estimatedMinutes: 30 }];
+
+    let daysDiff = 3; // Default learning window if no deadline
+    if (task.deadline) {
+      const diffMs = new Date(task.deadline) - Date.now();
+      daysDiff = Math.max(1, Math.floor(diffMs / (24 * 60 * 60 * 1000)));
+    }
+
+    const subtasksPerDay = Math.ceil(itemsToSchedule.length / daysDiff);
+    const dailyCursors = {};
 
     // If task has a critical deadline, mark it
     const urgency = this.getUrgency(task);
     const isCritical = urgency.hoursLeft !== null && urgency.hoursLeft < 24;
 
-    const itemsToSchedule = task.subtasks && task.subtasks.length > 0
-      ? task.subtasks
-      : [{ title: task.title, description: task.description || 'Personal task study block', estimatedMinutes: 30 }];
-
-    // Schedule sequentially
+    // Schedule sequentially across days
     (async () => {
-      for (const item of itemsToSchedule) {
+      for (let idx = 0; idx < itemsToSchedule.length; idx++) {
+        const item = itemsToSchedule[idx];
         const duration = item.estimatedMinutes || 45;
+        const dayOffset = Math.floor(idx / subtasksPerDay);
+
+        // Initialize daily cursor for this specific day offset if not set
+        if (!dailyCursors[dayOffset]) {
+          if (dayOffset === 0) {
+            dailyCursors[dayOffset] = new Date(Date.now() + 60 * 60 * 1000); // 1 hour from now
+          } else {
+            const targetDate = new Date();
+            targetDate.setDate(targetDate.getDate() + dayOffset);
+            targetDate.setHours(10, 0, 0, 0); // Start at 10:00 AM on future days
+            dailyCursors[dayOffset] = targetDate;
+          }
+        }
+
+        let cursor = dailyCursors[dayOffset];
         
-        // Find next conflict-free slot
+        // Find next conflict-free slot on this day
         let conflictOffset = getConflictOffset(cursor, duration);
         while (conflictOffset > 0) {
           cursor = new Date(cursor.getTime() + conflictOffset);
@@ -1374,8 +1397,8 @@ const App = {
           console.error("Failed to post event to Google Calendar API:", err);
         }
 
-        // Add 15 mins break after each session before the next item
-        cursor = new Date(cursor.getTime() + (duration + 15) * 60 * 1000);
+        // Save progress cursor for next subtask scheduled on the same day (add 15 mins break)
+        dailyCursors[dayOffset] = new Date(cursor.getTime() + (duration + 15) * 60 * 1000);
       }
     })();
   },
