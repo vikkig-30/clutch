@@ -19,7 +19,7 @@ const App = {
     this.setupFocusTimer();
     this.setupCelebration();
 
-    if (!window.StorageManager.hasApiKey() || !window.StorageManager.hasProfile()) {
+    if (!window.StorageManager.hasProfile()) {
       this.showScreen('onboarding');
     } else {
       window.StorageManager.seedDemoData();
@@ -48,43 +48,32 @@ const App = {
   setupOnboarding() {
     document.getElementById('onboarding-form')?.addEventListener('submit', e => {
       e.preventDefault();
-      const key = document.getElementById('input-api-key').value.trim();
-      const name = document.getElementById('input-name').value.trim();
+      const name    = document.getElementById('input-name').value.trim();
       const college = document.getElementById('input-college').value.trim();
-      const year = document.getElementById('input-year').value;
-      const field = document.getElementById('input-field').value.trim();
+      const year    = document.getElementById('input-year').value;
+      const field   = document.getElementById('input-field').value.trim();
 
-      if (!key) return alert('Please enter a valid API key.');
-      
-      window.StorageManager.setApiKey(key);
       window.StorageManager.setProfile({ name, college, year, field });
       window.StorageManager.seedDemoData();
       this.showScreen('dashboard');
     });
 
     document.getElementById('btn-settings')?.addEventListener('click', () => {
-      const cur = window.StorageManager.getApiKey();
       const p = window.StorageManager.getProfile();
-      
-      const newKey = prompt('Update Gemini API Key:', cur);
-      if (newKey !== null && newKey.trim() !== '') {
-        window.StorageManager.setApiKey(newKey);
-      }
-      
-      const newName = prompt('Update Your Name:', p.name || '');
+
+      const newName    = prompt('Update Your Name:', p.name || '');
       const newCollege = prompt('Update College/University:', p.college || '');
-      const newField = prompt('Update Major/Field of Study:', p.field || '');
-      
-      if (newName || newCollege || newField) {
+      const newField   = prompt('Update Major/Field of Study:', p.field || '');
+
+      if (newName !== null || newCollege !== null || newField !== null) {
         window.StorageManager.setProfile({
-          name: newName || p.name,
-          college: newCollege || p.college,
-          year: p.year,
-          field: newField || p.field
+          name:    newName    !== null ? newName    : p.name,
+          college: newCollege !== null ? newCollege : p.college,
+          year:    p.year,
+          field:   newField   !== null ? newField   : p.field
         });
+        alert('Profile updated!');
       }
-      
-      alert('Settings updated!');
     });
   },
 
@@ -115,7 +104,8 @@ const App = {
     }
 
     // Render Daily AI Digest Card
-    if (digestCard && digestText && window.StorageManager.hasApiKey()) {
+    const hasKey = !!(window.CLUTCH_API_KEY && window.CLUTCH_API_KEY !== 'YOUR_GEMINI_API_KEY_HERE');
+    if (digestCard && digestText && hasKey) {
       const tasksSummary = tasks.map(t => {
         const status = t.status === 'completed' ? 'Completed' : 'Pending';
         const subtasksCount = t.subtasks?.length || 0;

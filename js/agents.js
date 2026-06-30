@@ -1,12 +1,16 @@
 /**
  * CLUTCH AI Agents Module — v2
- * 4 specialized Gemini agents: Auto-Plan, Coach, Clutch Triage, Check-In
+ * 4 specialized Gemini agents: Auto-Plan, Coach, Clutch Triage, Check-In, Daily Digest
  */
 
 const Agents = {
   async callGemini(systemPrompt, userPrompt, jsonMode = false) {
-    const apiKey = window.StorageManager ? window.StorageManager.getApiKey() : '';
-    if (!apiKey) throw new Error('API key missing. Please enter your Gemini API key.');
+    // Prefer the shared project key from config.js; fall back to user-stored key
+    const apiKey = window.CLUTCH_API_KEY
+      || (window.StorageManager ? window.StorageManager.getApiKey() : '');
+    if (!apiKey || apiKey === 'YOUR_GEMINI_API_KEY_HERE') {
+      throw new Error('API key not configured. Please set window.CLUTCH_API_KEY in js/config.js');
+    }
 
     const model = 'gemini-2.5-flash';
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
