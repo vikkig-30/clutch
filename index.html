@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CLUTCH — AI Student Productivity Companion</title>
+  <meta name="description" content="CLUTCH is an AI-powered student productivity companion that helps you plan assignments, prep for exams, learn skills, and clutch deadlines with smart guidance." />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/themes/dark.css" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚡</text></svg>" />
+</head>
+<body>
+
+  <!-- ── HEADER ──────────────────────────────────────── -->
+  <header id="app-header">
+    <div class="logo">
+      <i data-lucide="zap"></i>
+      CLUTCH
+    </div>
+    <div class="header-controls">
+      <button class="btn btn-ghost btn-sm" data-target="dashboard" id="btn-nav-dashboard">
+        <i data-lucide="layout-dashboard"></i> Dashboard
+      </button>
+      <button class="btn btn-ghost btn-sm" data-target="create-task">
+        <i data-lucide="plus-circle"></i> Add Task
+      </button>
+      <button class="btn btn-ghost btn-icon btn-sm" id="btn-settings" title="API Key Settings">
+        <i data-lucide="settings"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- ── MAIN ────────────────────────────────────────── -->
+  <main>
+
+    <!-- ══════════════════════════════════════════════════
+         SCREEN 1: ONBOARDING
+    ══════════════════════════════════════════════════ -->
+    <div id="onboarding" class="app-screen">
+      <div class="card onboarding-card">
+        <div class="onboarding-hero">
+          <div class="logo logo-xl">
+            <i data-lucide="zap"></i> CLUTCH
+          </div>
+          <p class="hero-tagline">Your AI productivity companion.<br/>Not to do your work — to make sure <em>you</em> do.</p>
+        </div>
+
+        <div class="feature-pills">
+          <span class="pill pill-assignment"><i data-lucide="file-text"></i> Assignments</span>
+          <span class="pill pill-exam"><i data-lucide="book-open"></i> Exam Prep</span>
+          <span class="pill pill-skill"><i data-lucide="wrench"></i> Skills</span>
+        </div>
+
+        <form id="onboarding-form">
+          <div class="form-group">
+            <label for="input-api-key">Gemini API Key</label>
+            <input type="password" id="input-api-key" placeholder="Paste your key here (AIzaSy...)" required />
+            <span class="help-text">
+              Free key at <a href="https://aistudio.google.com/" target="_blank" rel="noopener">aistudio.google.com</a>
+              → Get API key → Create API key in <strong>new project</strong>. Stored only in your browser.
+            </span>
+          </div>
+          
+          <div class="form-group">
+            <label for="input-name">Your Name</label>
+            <input type="text" id="input-name" placeholder="e.g. Arjun" required />
+          </div>
+
+          <div class="form-group">
+            <label for="input-college">College / University</label>
+            <input type="text" id="input-college" placeholder="e.g. VIT University" required />
+          </div>
+
+          <div class="form-group">
+            <label for="input-year">Year of Study</label>
+            <select id="input-year" required>
+              <option value="1">1st Year (Freshman)</option>
+              <option value="2" selected>2nd Year (Sophomore)</option>
+              <option value="3">3rd Year (Junior)</option>
+              <option value="4">4th Year (Senior)</option>
+              <option value="postgrad">Postgraduate / Masters</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="input-field">Field of Study / Major</label>
+            <input type="text" id="input-field" placeholder="e.g. Computer Science" required />
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-full" style="margin-top: 1.5rem;">
+            Let's Go <i data-lucide="arrow-right"></i>
+          </button>
+        </form>
+      </div>
+    </div>
+
+
+    <!-- ══════════════════════════════════════════════════
+         SCREEN 2: DASHBOARD
+    ══════════════════════════════════════════════════ -->
+    <div id="dashboard" class="app-screen hidden">
+      <div class="dashboard-layout">
+
+        <!-- Sidebar -->
+        <aside class="sidebar">
+          <div class="stat-card">
+            <div class="stat-icon icon-amber"><i data-lucide="flame"></i></div>
+            <div class="stat-body">
+              <div class="stat-label">Daily Streak</div>
+              <div class="stat-value" id="stat-streak">0</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon icon-purple"><i data-lucide="target"></i></div>
+            <div class="stat-body">
+              <div class="stat-label">Focus Blocks</div>
+              <div class="stat-value" id="stat-sessions">0</div>
+            </div>
+          </div>
+
+          <div class="sidebar-actions">
+            <button class="btn btn-primary btn-full" data-target="create-task">
+              <i data-lucide="plus"></i> Add Task
+            </button>
+          </div>
+
+          <div class="sidebar-legend">
+            <h4>Task Types</h4>
+            <div class="legend-item"><span class="pill pill-assignment pill-sm"><i data-lucide="file-text"></i> Assignment</span></div>
+            <div class="legend-item"><span class="pill pill-exam pill-sm"><i data-lucide="book-open"></i> Exam Prep</span></div>
+            <div class="legend-item"><span class="pill pill-skill pill-sm"><i data-lucide="wrench"></i> Skill</span></div>
+          </div>
+        </aside>
+
+        <!-- Task List -->
+        <section class="task-feed">
+          <div class="feed-header">
+            <h2 class="section-title">Your Tasks</h2>
+          </div>
+          <div id="tasks-container">
+            <!-- Populated by app.js -->
+          </div>
+        </section>
+
+      </div>
+    </div>
+
+
+    <!-- ══════════════════════════════════════════════════
+         SCREEN 3: CREATE TASK
+    ══════════════════════════════════════════════════ -->
+    <div id="create-task" class="app-screen hidden">
+      <div class="page-container">
+        <div class="page-header">
+          <button class="btn btn-ghost btn-sm" data-target="dashboard">
+            <i data-lucide="arrow-left"></i> Back
+          </button>
+          <h2>Create New Task</h2>
+        </div>
+
+        <div class="create-layout">
+
+          <!-- Step 1: Type -->
+          <div class="card step-card">
+            <div class="step-label"><span class="step-num">1</span> What kind of task is this?</div>
+            <input type="hidden" id="selected-type" value="assignment" />
+            <div class="type-selector">
+              <button class="type-btn active" data-type="assignment">
+                <i data-lucide="file-text"></i>
+                <strong>Assignment</strong>
+                <span>Essay, project, report, homework</span>
+              </button>
+              <button class="type-btn" data-type="exam">
+                <i data-lucide="book-open"></i>
+                <strong>Exam Prep</strong>
+                <span>Test, quiz, board exam</span>
+              </button>
+              <button class="type-btn" data-type="skill">
+                <i data-lucide="wrench"></i>
+                <strong>Learn a Skill</strong>
+                <span>Coding, language, design…</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Step 2: Describe -->
+          <div class="card step-card">
+            <div class="step-label"><span class="step-num">2</span> Describe it in plain English</div>
+            <textarea
+              id="task-description"
+              placeholder="e.g. I have a 5-page research essay on climate change for Environmental Science, due in 2 days. I haven't started yet."
+              rows="5"
+            ></textarea>
+            <div class="form-group" style="margin-top: 1rem;">
+              <label for="task-deadline">Deadline (optional — helps Clutch Mode)</label>
+              <input type="datetime-local" id="task-deadline" />
+            </div>
+            <button class="btn btn-primary btn-full" id="btn-generate-plan">
+              <i data-lucide="cpu"></i> Generate AI Plan
+            </button>
+          </div>
+
+          <!-- Plan Preview (shown after AI generates) -->
+          <div id="plan-loader" class="center-loader hidden">
+            <div class="loader"></div>
+            <p>AI is building your plan…</p>
+          </div>
+
+          <div id="plan-preview" class="card step-card hidden">
+            <div class="step-label"><span class="step-num">3</span> Review your AI-generated plan</div>
+
+            <div class="form-group">
+              <label for="preview-title">Task Title (editable)</label>
+              <input type="text" id="preview-title" placeholder="Auto-filled by AI" />
+            </div>
+
+            <div class="preview-section">
+              <h4><i data-lucide="list-checks"></i> Subtasks</h4>
+              <div id="preview-subtasks" class="preview-subtasks-list"></div>
+            </div>
+
+            <div class="preview-section">
+              <h4><i data-lucide="book-marked"></i> Suggested Resources</h4>
+              <div id="preview-resources" class="resources-list"></div>
+            </div>
+
+            <div class="preview-section">
+              <h4><i data-lucide="lightbulb"></i> Quick Tips</h4>
+              <ul id="preview-tips" class="tips-list"></ul>
+            </div>
+
+            <button class="btn btn-primary btn-full" id="btn-save-task">
+              <i data-lucide="save"></i> Save Task
+            </button>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+
+    <!-- ══════════════════════════════════════════════════
+         SCREEN 4: TASK DETAIL
+    ══════════════════════════════════════════════════ -->
+    <div id="task-detail" class="app-screen hidden">
+      <div class="page-container">
+
+        <!-- Header -->
+        <div class="page-header">
+          <button class="btn btn-ghost btn-sm" data-target="dashboard">
+            <i data-lucide="arrow-left"></i> Back
+          </button>
+          <div class="detail-header-actions">
+            <button class="btn btn-accent btn-sm" id="btn-detail-clutch" style="display:none;">
+              <i data-lucide="zap"></i> Clutch Mode
+            </button>
+            <button class="btn btn-primary btn-sm" id="btn-detail-focus">
+              <i data-lucide="play"></i> Focus Session
+            </button>
+            <button class="btn btn-secondary btn-sm" id="btn-detail-complete">
+              <i data-lucide="check"></i> Mark Complete
+            </button>
+          </div>
+        </div>
+
+        <!-- Task Meta -->
+        <div class="card detail-meta">
+          <div class="detail-meta-top">
+            <span id="detail-type-badge" class="task-type-badge"></span>
+            <span id="detail-deadline" class="deadline-label"><i data-lucide="clock"></i> No deadline</span>
+          </div>
+          <h1 id="detail-title" class="detail-title">Task Title</h1>
+        </div>
+
+        <!-- Two-col layout -->
+        <div class="detail-layout">
+
+          <!-- Left: Subtasks + Resources + Tips -->
+          <div class="detail-left">
+            <div class="card">
+              <h3 class="card-title"><i data-lucide="list-checks"></i> Subtasks</h3>
+              <div id="detail-subtasks"></div>
+            </div>
+
+            <div class="card">
+              <h3 class="card-title"><i data-lucide="book-marked"></i> Resources</h3>
+              <div id="detail-resources" class="resources-list"></div>
+            </div>
+
+            <div class="card" id="tips-card">
+              <h3 class="card-title"><i data-lucide="lightbulb"></i> Tips</h3>
+              <div id="detail-tips"></div>
+            </div>
+          </div>
+
+          <!-- Right: AI Coach Chat -->
+          <div class="detail-right">
+            <div class="card coach-card">
+              <div class="coach-header">
+                <div class="coach-avatar"><i data-lucide="bot"></i></div>
+                <div>
+                  <h3 class="card-title" style="margin:0">AI Coach</h3>
+                  <p class="coach-subtitle">Asks questions, guides you, suggests resources. Won't do your work.</p>
+                </div>
+              </div>
+
+              <div id="chat-log" class="chat-log"></div>
+
+              <div class="chat-input-row">
+                <textarea
+                  id="chat-input"
+                  placeholder="Ask your coach… (e.g. What are the best sources for climate change data?)"
+                  rows="2"
+                ></textarea>
+                <button class="btn btn-primary btn-icon" id="btn-chat-send">
+                  <i data-lucide="send"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+
+    <!-- ══════════════════════════════════════════════════
+         SCREEN 5: CLUTCH MODE
+    ══════════════════════════════════════════════════ -->
+    <div id="clutch-mode" class="app-screen hidden">
+      <div class="page-container clutch-container">
+        <div class="clutch-header">
+          <div class="clutch-logo">
+            <i data-lucide="zap"></i> CLUTCH MODE
+          </div>
+          <div class="clutch-task-info">
+            <h2 id="clutch-task-title">Task Title</h2>
+            <span class="deadline-label urgent" id="clutch-time-left"></span>
+          </div>
+        </div>
+
+        <div id="clutch-content">
+          <!-- Populated by app.js -->
+        </div>
+      </div>
+    </div>
+
+
+    <!-- ══════════════════════════════════════════════════
+         SCREEN 6: FOCUS TIMER
+    ══════════════════════════════════════════════════ -->
+    <div id="focus-timer" class="app-screen hidden">
+      <div class="focus-layout">
+        <h2 id="timer-task-title" class="focus-task-name">Task Name</h2>
+
+        <div class="timer-ring-container">
+          <svg class="progress-ring" width="260" height="260" viewBox="0 0 260 260">
+            <defs>
+              <linearGradient id="ringGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%"   stop-color="#7c3aed" />
+                <stop offset="100%" stop-color="#f59e0b" />
+              </linearGradient>
+            </defs>
+            <circle class="ring-bg"   cx="130" cy="130" r="115" />
+            <circle class="ring-fill" id="progress-ring-circle" cx="130" cy="130" r="115" />
+          </svg>
+          <div class="timer-inner">
+            <div class="timer-time" id="timer-display">25:00</div>
+            <div class="timer-sub">Focus Session</div>
+          </div>
+        </div>
+
+        <div class="focus-step-card">
+          <div class="focus-step-label">Current Step</div>
+          <div class="focus-step-text" id="timer-micro-step">Work on your task</div>
+          <div class="focus-step-desc" id="timer-micro-desc"></div>
+        </div>
+
+        <div class="focus-controls">
+          <button class="btn btn-secondary" id="btn-timer-pause">
+            <i data-lucide="pause"></i> Pause
+          </button>
+          <button class="btn btn-danger-outline" id="btn-timer-stop">
+            <i data-lucide="square"></i> End Session
+          </button>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- ══════════════════════════════════════════════════
+         SCREEN 7: CELEBRATION
+    ══════════════════════════════════════════════════ -->
+    <div id="celebration" class="app-screen hidden">
+      <div class="celebration-card">
+        <div class="celebration-icon">🏆</div>
+        <h1 class="celebration-title">CLUTCHED IT!</h1>
+        <p class="celebration-subtitle">You showed up. You focused. That's how it's done.</p>
+
+        <div class="celebration-stats">
+          <div class="celebration-stat">
+            <div class="cstat-label">Task</div>
+            <div class="cstat-value" id="celebration-task-title">—</div>
+          </div>
+          <div class="celebration-stat">
+            <div class="cstat-label">Duration</div>
+            <div class="cstat-value" id="celebration-duration">—</div>
+          </div>
+        </div>
+
+        <button class="btn btn-primary btn-full" id="btn-celebration-close">
+          Back to Dashboard
+        </button>
+      </div>
+      <div id="confetti-container" class="confetti-container"></div>
+    </div>
+
+  </main>
+
+
+  <!-- ══════════════════════════════════════════════════
+       OVERLAY: MID-SESSION CHECK-IN
+  ══════════════════════════════════════════════════ -->
+  <div id="checkin-overlay" class="overlay hidden">
+    <div class="overlay-card">
+      <h2>⏱ Halfway Check-in</h2>
+      <p class="overlay-subtitle">How are you holding up?</p>
+
+      <div id="checkin-options-container" class="checkin-grid">
+        <button class="btn btn-secondary btn-checkin checkin-option" data-mood="focused">
+          <i data-lucide="shield-check"></i> Focused
+        </button>
+        <button class="btn btn-secondary btn-checkin checkin-option" data-mood="stuck">
+          <i data-lucide="help-circle"></i> Stuck
+        </button>
+        <button class="btn btn-secondary btn-checkin checkin-option" data-mood="tired">
+          <i data-lucide="battery-low"></i> Tired
+        </button>
+        <button class="btn btn-secondary btn-checkin checkin-option" data-mood="distracted">
+          <i data-lucide="alert-triangle"></i> Distracted
+        </button>
+      </div>
+
+      <div id="checkin-agent-response"></div>
+    </div>
+  </div>
+
+
+  <!-- ── SCRIPTS ────────────────────────────────────── -->
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/agents.js"></script>
+  <script src="js/timer.js"></script>
+  <script src="js/app.js"></script>
+  <script>lucide.createIcons();</script>
+
+</body>
+</html>

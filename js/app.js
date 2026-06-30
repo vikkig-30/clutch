@@ -1,0 +1,699 @@
+/**
+ * CLUTCH App Orchestrator — v2
+ * Screens: onboarding → dashboard → create-task → task-detail → clutch-mode → focus-timer → celebration
+ */
+
+document.addEventListener('DOMContentLoaded', () => App.init());
+
+const App = {
+  // ── State ────────────────────────────────────────────────
+  activeTaskId: null,
+  timerTaskId: null,
+  timerDiagnosis: null,
+
+  // ── Boot ─────────────────────────────────────────────────
+  init() {
+    this.setupNav();
+    this.setupOnboarding();
+    this.setupCreateTask();
+    this.setupFocusTimer();
+    this.setupCelebration();
+
+    if (!window.StorageManager.hasApiKey() || !window.StorageManager.hasProfile()) {
+      this.showScreen('onboarding');
+    } else {
+      this.showScreen('dashboard');
+    }
+  },
+
+  // ── Screen Router ────────────────────────────────────────
+  showScreen(id) {
+    document.querySelectorAll('.app-screen').forEach(s => s.classList.add('hidden'));
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('hidden');
+
+    if (id === 'dashboard') this.renderDashboard();
+  },
+
+  // ── Global Nav (data-target buttons) ────────────────────
+  setupNav() {
+    document.addEventListener('click', e => {
+      const btn = e.target.closest('[data-target]');
+      if (btn) this.showScreen(btn.getAttribute('data-target'));
+    });
+  },
+
+  // ── ONBOARDING ───────────────────────────────────────────
+  setupOnboarding() {
+    document.getElementById('onboarding-form')?.addEventListener('submit', e => {
+      e.preventDefault();
+      const key = document.getElementById('input-api-key').value.trim();
+      const name = document.getElementById('input-name').value.trim();
+      const college = document.getElementById('input-college').value.trim();
+      const year = document.getElementById('input-year').value;
+      const field = document.getElementById('input-field').value.trim();
+
+      if (!key) return alert('Please enter a valid API key.');
+      
+      window.StorageManager.setApiKey(key);
+      window.StorageManager.setProfile({ name, college, year, field });
+      this.showScreen('dashboard');
+    });
+
+    document.getElementById('btn-settings')?.addEventListener('click', () => {
+      const cur = window.StorageManager.getApiKey();
+      const p = window.StorageManager.getProfile();
+      
+      const newKey = prompt('Update Gemini API Key:', cur);
+      if (newKey !== null && newKey.trim() !== '') {
+        window.StorageManager.setApiKey(newKey);
+      }
+      
+      const newName = prompt('Update Your Name:', p.name || '');
+      const newCollege = prompt('Update College/University:', p.college || '');
+      const newField = prompt('Update Major/Field of Study:', p.field || '');
+      
+      if (newName || newCollege || newField) {
+        window.StorageManager.setProfile({
+          name: newName || p.name,
+          college: newCollege || p.college,
+          year: p.year,
+          field: newField || p.field
+        });
+      }
+      
+      alert('Settings updated!');
+    });
+  },
+
+  // ── DASHBOARD ────────────────────────────────────────────
+  renderDashboard() {
+    // Stats
+    document.getElementById('stat-streak').innerText  = window.StorageManager.getStreak();
+    document.getElementById('stat-sessions').innerText = window.StorageManager.getSessions().length;
+
+    // Task list
+    const tasks = window.StorageManager.getTasks();
+    const container = document.getElementById('tasks-container');
+    container.innerHTML = '';
+
+    if (tasks.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <i data-lucide="inbox"></i>
+          <p>No tasks yet. Add an assignment, exam, or skill you want to learn.</p>
+          <button class="btn btn-primary" data-target="create-task"><i data-lucide="plus"></i> Add Task</button>
+        </div>`;
+      lucide.createIcons();
+      return;
+    }
+
+    // Sort: pending first, then by deadline
+    const sorted = [...tasks].sort((a, b) => {
+      if (a.status === 'completed' && b.status !== 'completed') return 1;
+      if (a.status !== 'completed' && b.status === 'completed') return -1;
+      if (!a.deadline) return 1;
+      if (!b.deadline) return -1;
+      return new Date(a.deadline) - new Date(b.deadline);
+    });
+
+    sorted.forEach(task => container.appendChild(this.buildTaskCard(task)));
+    lucide.createIcons();
+  },
+
+  buildTaskCard(task) {
+    const card = document.createElement('div');
+    card.className = `task-card ${task.status === 'completed' ? 'completed' : ''}`;
+
+    const { label: urgLabel, cls: urgCls, hoursLeft } = this.getUrgency(task);
+    const total   = task.subtasks?.length || 0;
+    const done    = task.subtasks?.filter(s => s.done).length || 0;
+    const pct     = total > 0 ? Math.round((done / total) * 100) : 0;
+    const typeIcon = { assignment: 'file-text', exam: 'book-open', skill: 'wrench' }[task.type] || 'file-text';
+    const typeLabel = { assignment: 'Assignment', exam: 'Exam Prep', skill: 'Skill' }[task.type] || 'Task';
+
+    const isClutchReady = task.status !== 'completed' && task.deadline && hoursLeft !== null && hoursLeft < 24;
+
+    card.innerHTML = `
+      <div class="task-card-header">
+        <div class="task-type-badge type-${task.type}">
+          <i data-lucide="${typeIcon}"></i> ${typeLabel}
+        </div>
+        ${task.status !== 'completed'
+          ? `<span class="badge ${urgCls}">${urgLabel}</span>`
+          : `<span class="badge status-done"><i data-lucide="check-circle"></i> Done</span>`}
+      </div>
+
+      <h3 class="task-title-text">${this.esc(task.title)}</h3>
+      ${task.description ? `<p class="task-desc-text">${this.esc(task.description.slice(0, 120))}${task.description.length > 120 ? '…' : ''}</p>` : ''}
+
+      ${total > 0 ? `
+        <div class="progress-bar-wrapper">
+          <div class="progress-bar-track">
+            <div class="progress-bar-fill" style="width:${pct}%"></div>
+          </div>
+          <span class="progress-label">${done}/${total} subtasks</span>
+        </div>` : ''}
+
+      <div class="task-card-footer">
+        ${task.deadline ? `<span class="deadline-label"><i data-lucide="clock"></i> ${this.fmtDeadline(task.deadline)}</span>` : '<span></span>'}
+        <div class="task-actions">
+          ${task.status !== 'completed' ? `
+            ${isClutchReady ? `<button class="btn btn-accent btn-sm btn-clutch-trigger" data-id="${task.id}"><i data-lucide="zap"></i> Clutch</button>` : ''}
+            <button class="btn btn-primary btn-sm btn-open-task" data-id="${task.id}"><i data-lucide="arrow-right"></i> Open</button>
+          ` : `<button class="btn btn-secondary btn-sm btn-reopen" data-id="${task.id}">Reopen</button>`}
+          <button class="btn btn-danger-outline btn-icon btn-sm btn-delete" data-id="${task.id}" title="Delete"><i data-lucide="trash-2"></i></button>
+        </div>
+      </div>`;
+
+    // events
+    card.querySelector('.btn-open-task')?.addEventListener('click', () => this.openTaskDetail(task.id));
+    card.querySelector('.btn-clutch-trigger')?.addEventListener('click', () => this.openClutchMode(task.id));
+    card.querySelector('.btn-reopen')?.addEventListener('click', () => {
+      window.StorageManager.updateTask(task.id, { status: 'pending' });
+      this.renderDashboard();
+    });
+    card.querySelector('.btn-delete')?.addEventListener('click', () => {
+      if (confirm('Delete this task?')) { window.StorageManager.deleteTask(task.id); this.renderDashboard(); }
+    });
+
+    return card;
+  },
+
+  // ── CREATE TASK ──────────────────────────────────────────
+  setupCreateTask() {
+    // Initialize Flatpickr calendar interface
+    if (window.flatpickr) {
+      window.flatpickr('#task-deadline', {
+        enableTime: true,
+        dateFormat: "Y-m-d H:i",
+        altInput: true,
+        altFormat: "F j, Y - h:i K",
+        theme: "dark",
+        minDate: "today"
+      });
+    }
+
+    // Type selector buttons
+    document.querySelectorAll('.type-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.type-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('selected-type').value = btn.dataset.type;
+      });
+    });
+
+    // AI Generate Plan button
+    document.getElementById('btn-generate-plan')?.addEventListener('click', () => this.generatePlan());
+
+    // Save task button
+    document.getElementById('btn-save-task')?.addEventListener('click', () => this.saveGeneratedTask());
+  },
+
+  async generatePlan() {
+    const description = document.getElementById('task-description').value.trim();
+    const type        = document.getElementById('selected-type').value || 'assignment';
+    const deadline    = document.getElementById('task-deadline').value;
+
+    if (!description) return alert('Please describe your task first.');
+
+    const btn        = document.getElementById('btn-generate-plan');
+    const preview    = document.getElementById('plan-preview');
+    const loader     = document.getElementById('plan-loader');
+
+    btn.disabled = true;
+    preview.classList.add('hidden');
+    loader.classList.remove('hidden');
+
+    try {
+      const plan = await window.Agents.runAutoPlanAgent(description, type);
+      window._pendingPlan = { plan, type, deadline, description };
+
+      // Populate preview
+      document.getElementById('preview-title').value = plan.title;
+
+      // Subtasks
+      const stList = document.getElementById('preview-subtasks');
+      stList.innerHTML = plan.subtasks.map(s => `
+        <div class="preview-subtask">
+          <i data-lucide="circle" class="subtask-dot"></i>
+          <div>
+            <strong>${this.esc(s.title)}</strong>
+            <span class="breakdown-time">${s.estimatedMinutes}m</span>
+            <p>${this.esc(s.description)}</p>
+          </div>
+        </div>`).join('');
+
+      // Resources
+      const resList = document.getElementById('preview-resources');
+      resList.innerHTML = plan.resources.map(r => `
+        <div class="resource-chip">
+          <i data-lucide="${r.type === 'video' ? 'youtube' : r.type === 'tool' ? 'tool' : 'link'}"></i>
+          <span><strong>${this.esc(r.title)}</strong> — ${this.esc(r.description)}</span>
+        </div>`).join('');
+
+      // Tips
+      const tipList = document.getElementById('preview-tips');
+      tipList.innerHTML = plan.tips.map(t => `<li>${this.esc(t)}</li>`).join('');
+
+      loader.classList.add('hidden');
+      preview.classList.remove('hidden');
+      lucide.createIcons();
+    } catch (err) {
+      loader.classList.add('hidden');
+      alert('Failed to generate plan: ' + err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  },
+
+  saveGeneratedTask() {
+    if (!window._pendingPlan) return alert('Please generate a plan first.');
+    const { plan, type, deadline, description } = window._pendingPlan;
+    const titleEl = document.getElementById('preview-title');
+    const title   = titleEl.value.trim() || plan.title;
+
+    window.StorageManager.addTask({
+      title, description, type, deadline: deadline || null,
+      subtasks: plan.subtasks,
+      resources: plan.resources,
+      tips: plan.tips
+    });
+
+    window._pendingPlan = null;
+    document.getElementById('task-description').value = '';
+    document.getElementById('task-deadline').value    = '';
+    document.getElementById('plan-preview').classList.add('hidden');
+    this.showScreen('dashboard');
+  },
+
+  // ── TASK DETAIL ──────────────────────────────────────────
+  openTaskDetail(taskId) {
+    this.activeTaskId = taskId;
+    const task = window.StorageManager.getTaskById(taskId);
+    if (!task) return;
+
+    // Header
+    document.getElementById('detail-title').innerText = task.title;
+    const typeLabel = { assignment: 'Assignment', exam: 'Exam Prep', skill: 'Skill' }[task.type] || 'Task';
+    document.getElementById('detail-type-badge').className = `task-type-badge type-${task.type}`;
+    document.getElementById('detail-type-badge').innerHTML = `<i data-lucide="${{ assignment: 'file-text', exam: 'book-open', skill: 'wrench' }[task.type]}"></i> ${typeLabel}`;
+    document.getElementById('detail-deadline').innerText = task.deadline ? `Due: ${this.fmtDeadline(task.deadline)}` : 'No deadline set';
+
+    const { hoursLeft } = this.getUrgency(task);
+    const clutchBtn = document.getElementById('btn-detail-clutch');
+    const isClutchReady = task.status !== 'completed' && task.deadline && hoursLeft !== null && hoursLeft < 24;
+    clutchBtn.style.display = isClutchReady ? 'inline-flex' : 'none';
+    clutchBtn.onclick = () => this.openClutchMode(taskId);
+
+    // Mark complete button
+    const completeBtn = document.getElementById('btn-detail-complete');
+    if (task.status === 'completed') {
+      completeBtn.innerText = 'Reopen';
+      completeBtn.onclick = () => { window.StorageManager.updateTask(taskId, { status: 'pending' }); this.openTaskDetail(taskId); };
+    } else {
+      completeBtn.innerHTML = '<i data-lucide="check"></i> Mark Complete';
+      completeBtn.onclick = () => { window.StorageManager.updateTask(taskId, { status: 'completed' }); this.showScreen('dashboard'); };
+    }
+
+    // Subtasks
+    this.renderSubtasks(task);
+
+    // Resources
+    const resCont = document.getElementById('detail-resources');
+    if (task.resources?.length > 0) {
+      resCont.innerHTML = task.resources.map(r => `
+        <div class="resource-chip">
+          <i data-lucide="${r.type === 'video' ? 'youtube' : r.type === 'tool' ? 'tool' : 'link'}"></i>
+          <span><strong>${this.esc(r.title)}</strong> — ${this.esc(r.description)}</span>
+        </div>`).join('');
+    } else {
+      resCont.innerHTML = '<p class="text-muted">No resources yet. Generate a plan to get suggestions.</p>';
+    }
+
+    // Tips
+    const tipCont = document.getElementById('detail-tips');
+    if (task.tips?.length > 0) {
+      tipCont.innerHTML = `<ul class="tips-list">${task.tips.map(t => `<li>${this.esc(t)}</li>`).join('')}</ul>`;
+    } else {
+      tipCont.innerHTML = '';
+    }
+
+    // Chat
+    this.renderChat(task);
+
+    // Focus timer button
+    document.getElementById('btn-detail-focus').onclick = () => {
+      this.timerTaskId = taskId;
+      this.launchFocusTimer(25, task);
+    };
+
+    this.showScreen('task-detail');
+    lucide.createIcons();
+  },
+
+  renderSubtasks(task) {
+    const container = document.getElementById('detail-subtasks');
+    if (!task.subtasks?.length) {
+      container.innerHTML = '<p class="text-muted">No subtasks yet. Plan was generated without subtasks.</p>';
+      return;
+    }
+    const total = task.subtasks.length;
+    const done  = task.subtasks.filter(s => s.done).length;
+    const pct   = Math.round((done / total) * 100);
+
+    container.innerHTML = `
+      <div class="subtask-progress-header">
+        <span>${done}/${total} completed</span>
+        <span>${pct}%</span>
+      </div>
+      <div class="progress-bar-track" style="margin-bottom:1.5rem;">
+        <div class="progress-bar-fill" style="width:${pct}%"></div>
+      </div>
+      ${task.subtasks.map(s => `
+        <label class="subtask-item ${s.done ? 'done' : ''}" data-id="${s.id}">
+          <input type="checkbox" class="subtask-check" data-subtask-id="${s.id}" ${s.done ? 'checked' : ''}>
+          <div class="subtask-text">
+            <span class="subtask-title">${this.esc(s.title)}</span>
+            <span class="subtask-desc">${this.esc(s.description)}</span>
+          </div>
+          <span class="breakdown-time">${s.estimatedMinutes}m</span>
+        </label>`).join('')}`;
+
+    // Bind checkbox events
+    container.querySelectorAll('.subtask-check').forEach(chk => {
+      chk.addEventListener('change', () => {
+        window.StorageManager.toggleSubtask(task.id, chk.dataset.subtaskId);
+        this.renderSubtasks(window.StorageManager.getTaskById(task.id));
+        // Update progress bar on dashboard card next time
+      });
+    });
+  },
+
+  renderChat(task) {
+    const msgs = task.chatHistory || [];
+    const chatLog = document.getElementById('chat-log');
+    chatLog.innerHTML = msgs.length === 0
+      ? `<div class="chat-empty">Ask your AI Coach a question about this task. It won't do your work — but it will guide you.</div>`
+      : msgs.map(m => `
+          <div class="chat-msg ${m.role}">
+            <div class="chat-bubble">${this.esc(m.content)}</div>
+          </div>`).join('');
+    chatLog.scrollTop = chatLog.scrollHeight;
+
+    // Setup send button (re-bind to avoid duplicates)
+    const sendBtn = document.getElementById('btn-chat-send');
+    const input   = document.getElementById('chat-input');
+    const newSend = sendBtn.cloneNode(true);
+    sendBtn.parentNode.replaceChild(newSend, sendBtn);
+
+    newSend.addEventListener('click', () => this.sendChatMessage());
+    input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); this.sendChatMessage(); } });
+  },
+
+  async sendChatMessage() {
+    const input = document.getElementById('chat-input');
+    const question = input.value.trim();
+    if (!question) return;
+
+    const task = window.StorageManager.getTaskById(this.activeTaskId);
+    if (!task) return;
+
+    input.value = '';
+    input.disabled = true;
+    document.getElementById('btn-chat-send').disabled = true;
+
+    window.StorageManager.addChatMessage(this.activeTaskId, 'user', question);
+    this.renderChat(window.StorageManager.getTaskById(this.activeTaskId));
+
+    // Typing indicator
+    const chatLog = document.getElementById('chat-log');
+    const typing = document.createElement('div');
+    typing.className = 'chat-msg assistant typing-indicator';
+    typing.innerHTML = '<div class="chat-bubble"><span></span><span></span><span></span></div>';
+    chatLog.appendChild(typing);
+    chatLog.scrollTop = chatLog.scrollHeight;
+
+    try {
+      const reply = await window.Agents.runCoachAgent(
+        task.title, task.type, task.subtasks || [], question
+      );
+      typing.remove();
+      window.StorageManager.addChatMessage(this.activeTaskId, 'assistant', reply);
+      this.renderChat(window.StorageManager.getTaskById(this.activeTaskId));
+    } catch (err) {
+      typing.remove();
+      window.StorageManager.addChatMessage(this.activeTaskId, 'assistant', `Sorry, I couldn't reach the AI right now. (${err.message})`);
+      this.renderChat(window.StorageManager.getTaskById(this.activeTaskId));
+    } finally {
+      input.disabled = false;
+      document.getElementById('btn-chat-send').disabled = false;
+      input.focus();
+    }
+  },
+
+  // ── CLUTCH MODE ──────────────────────────────────────────
+  async openClutchMode(taskId) {
+    this.activeTaskId = taskId;
+    const task = window.StorageManager.getTaskById(taskId);
+    if (!task) return;
+
+    this.showScreen('clutch-mode');
+
+    document.getElementById('clutch-task-title').innerText = task.title;
+    const { hoursLeft } = this.getUrgency(task);
+    document.getElementById('clutch-time-left').innerText = hoursLeft !== null
+      ? `${hoursLeft.toFixed(1)} hours remaining`
+      : 'No deadline set';
+
+    const content = document.getElementById('clutch-content');
+    content.innerHTML = `<div class="center-loader"><div class="loader"></div><h3>Analyzing your situation...</h3></div>`;
+
+    try {
+      const triage = await window.Agents.runClutchTriageAgent(
+        task.title, task.type, task.description,
+        hoursLeft ?? 24, task.subtasks || []
+      );
+
+      this.activeTriageSteps = triage.priorityActions || [];
+
+      const urgColors = { manageable: 'success', tight: 'accent', critical: 'danger' };
+      const urgColor = urgColors[triage.urgencyLevel] || 'accent';
+
+      content.innerHTML = `
+        <div class="clutch-summary-card urgency-${triage.urgencyLevel}">
+          <p class="clutch-summary-text">${this.esc(triage.summary)}</p>
+        </div>
+
+        <h3 class="section-mini-title">Priority Actions</h3>
+        <div class="clutch-actions-list">
+          ${triage.priorityActions.map((a, i) => `
+            <div class="clutch-action-item">
+              <div class="clutch-action-num">${i + 1}</div>
+              <div class="clutch-action-body">
+                <strong>${this.esc(a.action)}</strong>
+                <p>${this.esc(a.why)}</p>
+              </div>
+              <span class="breakdown-time">${a.timeMinutes}m</span>
+            </div>`).join('')}
+        </div>
+
+        ${triage.skipThese?.length ? `
+          <h3 class="section-mini-title">Skip or Deprioritize</h3>
+          <ul class="skip-list">
+            ${triage.skipThese.map(s => `<li>${this.esc(s)}</li>`).join('')}
+          </ul>` : ''}
+
+        <div class="mindset-card">
+          <i data-lucide="flame"></i>
+          <p>${this.esc(triage.mindset)}</p>
+        </div>
+
+        <div class="clutch-cta-row">
+          <button class="btn btn-secondary" data-target="task-detail" id="btn-clutch-back">Back to Task</button>
+          <button class="btn btn-accent" id="btn-clutch-start-focus">
+            <i data-lucide="play"></i> Start Focus Session
+          </button>
+        </div>`;
+
+      document.getElementById('btn-clutch-back').addEventListener('click', () => this.openTaskDetail(taskId));
+      document.getElementById('btn-clutch-start-focus').addEventListener('click', () => {
+        this.timerTaskId = taskId;
+        const firstTriage = this.activeTriageSteps?.[0];
+        const customStep = firstTriage ? {
+          title: firstTriage.action,
+          description: firstTriage.why || firstTriage.description || ''
+        } : null;
+        this.launchFocusTimer(firstTriage ? firstTriage.timeMinutes : 25, task, customStep);
+      });
+
+      lucide.createIcons();
+    } catch (err) {
+      content.innerHTML = `<p class="error-text">Failed to run triage: ${err.message}</p>
+        <button class="btn btn-secondary" data-target="dashboard">Back</button>`;
+    }
+  },
+
+  // ── FOCUS TIMER ──────────────────────────────────────────
+  setupFocusTimer() {
+    document.getElementById('btn-timer-pause')?.addEventListener('click', () => {
+      const btn = document.getElementById('btn-timer-pause');
+      if (window.FocusTimer.isPaused) {
+        window.FocusTimer.resume();
+        btn.innerHTML = '<i data-lucide="pause"></i> Pause';
+      } else {
+        window.FocusTimer.pause();
+        btn.innerHTML = '<i data-lucide="play"></i> Resume';
+      }
+      lucide.createIcons();
+    });
+
+    document.getElementById('btn-timer-stop')?.addEventListener('click', () => {
+      if (confirm('End this focus session?')) {
+        window.FocusTimer.stop();
+        this.showScreen('dashboard');
+      }
+    });
+
+    // Check-in mood buttons
+    document.querySelectorAll('.checkin-option').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const mood = btn.getAttribute('data-mood');
+        const resp = document.getElementById('checkin-agent-response');
+        const opts = document.getElementById('checkin-options-container');
+        opts.classList.add('hidden');
+        resp.innerHTML = '<div class="loader"></div> Getting coaching tip...';
+        try {
+          const task = window.StorageManager.getTaskById(this.timerTaskId);
+          const reply = await window.Agents.runCheckInAgent(
+            task?.title || 'your task',
+            Math.floor((window.FocusTimer.durationSeconds - window.FocusTimer.timeRemaining) / 60),
+            Math.floor(window.FocusTimer.durationSeconds / 60),
+            mood
+          );
+          resp.innerHTML = `<p class="agent-speech">${this.esc(reply)}</p>
+            <button class="btn btn-primary" id="btn-checkin-cont">Keep Going</button>`;
+          document.getElementById('btn-checkin-cont').onclick = () => {
+            document.getElementById('checkin-overlay').classList.add('hidden');
+            window.FocusTimer.resume();
+          };
+        } catch {
+          resp.innerHTML = `<p class="agent-speech">You've got this — keep pushing!</p>
+            <button class="btn btn-primary" id="btn-checkin-cont2">Keep Going</button>`;
+          document.getElementById('btn-checkin-cont2').onclick = () => {
+            document.getElementById('checkin-overlay').classList.add('hidden');
+            window.FocusTimer.resume();
+          };
+        }
+      });
+    });
+  },
+
+  launchFocusTimer(durationMinutes, task, customStep = null) {
+    this.showScreen('focus-timer');
+    document.getElementById('timer-task-title').innerText = task.title;
+    
+    const stepTitleEl = document.getElementById('timer-micro-step');
+    const stepDescEl = document.getElementById('timer-micro-desc');
+
+    if (customStep) {
+      stepTitleEl.innerText = customStep.title;
+      if (stepDescEl) {
+        stepDescEl.innerText = customStep.description || '';
+        stepDescEl.style.borderLeftColor = customStep.description ? 'var(--accent)' : 'transparent';
+      }
+    } else {
+      const pendingSubtask = task.subtasks?.find(s => !s.done);
+      if (pendingSubtask) {
+        stepTitleEl.innerText = pendingSubtask.title;
+        if (stepDescEl) {
+          stepDescEl.innerText = pendingSubtask.description || '';
+          stepDescEl.style.borderLeftColor = pendingSubtask.description ? 'var(--border-light)' : 'transparent';
+        }
+      } else {
+        stepTitleEl.innerText = 'Work on your task consistently';
+        if (stepDescEl) {
+          stepDescEl.innerText = '';
+          stepDescEl.style.borderLeftColor = 'transparent';
+        }
+      }
+    }
+
+    // SVG ring setup
+    const circle = document.getElementById('progress-ring-circle');
+    let circumference = 0;
+    if (circle) {
+      const r = circle.r.baseVal.value;
+      circumference = r * 2 * Math.PI;
+      circle.style.strokeDasharray = `${circumference} ${circumference}`;
+      circle.style.strokeDashoffset = circumference;
+    }
+
+    document.getElementById('btn-timer-pause').innerHTML = '<i data-lucide="pause"></i> Pause';
+    lucide.createIcons();
+
+    window.FocusTimer.start(durationMinutes, task.id, task.title, null, {
+      onTick: (remaining, pct) => {
+        document.getElementById('timer-display').innerText = window.FocusTimer.formatTime(remaining);
+        if (circle) circle.style.strokeDashoffset = circumference - (pct / 100) * circumference;
+      },
+      onCheckIn: (elapsed) => {
+        window.FocusTimer.pause();
+        const overlay = document.getElementById('checkin-overlay');
+        document.getElementById('checkin-options-container').classList.remove('hidden');
+        document.getElementById('checkin-agent-response').innerHTML = '';
+        overlay.classList.remove('hidden');
+      },
+      onComplete: (summary) => {
+        window.StorageManager.saveSession(summary);
+        this.showScreen('celebration');
+        document.getElementById('celebration-task-title').innerText = summary.taskTitle;
+        document.getElementById('celebration-duration').innerText   = `${summary.durationMinutes} min`;
+        this.launchConfetti();
+      }
+    });
+  },
+
+  // ── CELEBRATION ──────────────────────────────────────────
+  setupCelebration() {
+    document.getElementById('btn-celebration-close')?.addEventListener('click', () => this.showScreen('dashboard'));
+  },
+
+  launchConfetti() {
+    const container = document.getElementById('confetti-container');
+    if (!container) return;
+    container.innerHTML = '';
+    const colors = ['#7C3AED', '#F59E0B', '#EF4444', '#10B981', '#3B82F6'];
+    for (let i = 0; i < 60; i++) {
+      const c = document.createElement('div');
+      c.className = 'confetti-piece';
+      c.style.cssText = `background:${colors[i % colors.length]};left:${Math.random()*100}vw;animation-delay:${Math.random()*2}s;transform:rotate(${Math.random()*360}deg)`;
+      container.appendChild(c);
+    }
+  },
+
+  // ── Helpers ──────────────────────────────────────────────
+  getUrgency(task) {
+    if (!task.deadline || task.status === 'completed')
+      return { label: 'No deadline', cls: 'urgency-safe', hoursLeft: null };
+
+    const diff = new Date(task.deadline) - new Date();
+    const h = diff / 36e5;
+
+    if (h < 0)   return { label: 'Overdue!',    cls: 'urgency-overdue',  hoursLeft: h };
+    if (h < 6)   return { label: 'Critical!',   cls: 'urgency-critical', hoursLeft: h };
+    if (h < 24)  return { label: 'Due Today',   cls: 'urgency-urgent',   hoursLeft: h };
+    if (h < 72)  return { label: `${Math.floor(h/24)}d left`, cls: 'urgency-warning', hoursLeft: h };
+    return { label: `${Math.floor(h/24)}d left`, cls: 'urgency-safe', hoursLeft: h };
+  },
+
+  fmtDeadline(d) {
+    return new Date(d).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  },
+
+  esc(str = '') {
+    return String(str).replace(/[&<>'"]/g, t => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[t]));
+  }
+};
+
+window.App = App;
