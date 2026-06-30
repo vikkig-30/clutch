@@ -16,6 +16,7 @@ const App = {
     this.setupNav();
     this.setupAuth();
     this.setupOnboarding();
+    this.setupProfile();
     this.setupCreateTask();
     this.setupFocusTimer();
     this.setupCelebration();
@@ -69,6 +70,7 @@ const App = {
     if (el) el.classList.remove('hidden');
 
     if (id === 'dashboard') this.renderDashboard();
+    if (id === 'user-profile') this.renderUserProfile();
   },
 
   // ── Global Nav (data-target buttons) ────────────────────
@@ -94,6 +96,84 @@ const App = {
     });
   },
 
+  // ── PROFILE SECTION ──────────────────────────────────────
+  setupProfile() {
+    // Gear button navigation
+    document.getElementById('btn-settings')?.addEventListener('click', () => {
+      this.showScreen('user-profile');
+    });
+
+    // Profile chip navigation in header
+    document.getElementById('user-profile-chip')?.addEventListener('click', (e) => {
+      if (e.target.closest('#btn-signout')) return; // let standard signout handle it
+      this.showScreen('user-profile');
+    });
+
+    // Profile form submit
+    document.getElementById('profile-edit-form')?.addEventListener('submit', e => {
+      e.preventDefault();
+      const name    = document.getElementById('profile-input-name').value.trim();
+      const college = document.getElementById('profile-input-college').value.trim();
+      const year    = document.getElementById('profile-input-year').value;
+      const field   = document.getElementById('profile-input-field').value.trim();
+      const style   = document.getElementById('profile-input-style').value;
+      const barrier = document.getElementById('profile-input-barrier').value;
+
+      window.StorageManager.setProfile({ name, college, year, field, style, barrier });
+      this.cachedDigest = null; // Clear cached dashboard digest to update AI coach welcome
+      
+      // Update header username
+      const nameEl = document.getElementById('user-first-name');
+      if (nameEl) nameEl.innerText = name.split(' ')[0];
+
+      alert("Profile updated successfully!");
+      this.showScreen('dashboard');
+    });
+
+    // Cancel edit
+    document.getElementById('btn-profile-cancel')?.addEventListener('click', () => {
+      this.showScreen('dashboard');
+    });
+
+    // Profile signout
+    document.getElementById('btn-profile-signout')?.addEventListener('click', () => {
+      if (window.Auth && confirm("Sign out of CLUTCH?")) {
+        window.Auth.signOut();
+      }
+    });
+  },
+
+  renderUserProfile() {
+    const user = window.auth?.currentUser;
+    const p = window.StorageManager.getProfile();
+
+    // Populate user metadata
+    const avatarEl = document.getElementById('profile-pic');
+    const nameEl = document.getElementById('profile-user-name');
+    const emailEl = document.getElementById('profile-user-email');
+
+    if (avatarEl && user && user.photoURL) avatarEl.src = user.photoURL;
+    if (nameEl) nameEl.innerText = p.name || user?.displayName || "Student";
+    if (emailEl) emailEl.innerText = user?.email || "No email available";
+
+    // Populate inputs
+    const inputName = document.getElementById('profile-input-name');
+    const inputCollege = document.getElementById('profile-input-college');
+    const inputYear = document.getElementById('profile-input-year');
+    const inputField = document.getElementById('profile-input-field');
+    const inputStyle = document.getElementById('profile-input-style');
+    const inputBarrier = document.getElementById('profile-input-barrier');
+
+    if (inputName) inputName.value = p.name || user?.displayName || "";
+    if (inputCollege) inputCollege.value = p.college || "";
+    if (inputYear) inputYear.value = p.year || "2";
+    if (inputField) inputField.value = p.field || "";
+    if (inputStyle) inputStyle.value = p.style || "practical";
+    if (inputBarrier) inputBarrier.value = p.barrier || "procrastination";
+
+    lucide.createIcons();
+  },
+
   // ── ONBOARDING ───────────────────────────────────────────
   setupOnboarding() {
     document.getElementById('onboarding-form')?.addEventListener('submit', e => {
@@ -103,28 +183,14 @@ const App = {
       const year    = document.getElementById('input-year').value;
       const field   = document.getElementById('input-field').value.trim();
 
-      window.StorageManager.setProfile({ name, college, year, field });
+      window.StorageManager.setProfile({ name, college, year, field, style: 'practical', barrier: 'procrastination' });
       window.StorageManager.seedDemoData();
+      
+      // Update header username
+      const nameEl = document.getElementById('user-first-name');
+      if (nameEl) nameEl.innerText = name.split(' ')[0];
+
       this.showScreen('dashboard');
-    });
-
-    document.getElementById('btn-settings')?.addEventListener('click', () => {
-      const p = window.StorageManager.getProfile();
-
-      const newName    = prompt('Update Your Name:', p.name || '');
-      const newCollege = prompt('Update College/University:', p.college || '');
-      const newField   = prompt('Update Major/Field of Study:', p.field || '');
-
-      if (newName !== null || newCollege !== null || newField !== null) {
-        window.StorageManager.setProfile({
-          name:    newName    !== null ? newName    : p.name,
-          college: newCollege !== null ? newCollege : p.college,
-          year:    p.year,
-          field:   newField   !== null ? newField   : p.field
-        });
-        this.cachedDigest = null; // Reset cache to update welcome message
-        alert('Profile updated!');
-      }
     });
   },
 

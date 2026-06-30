@@ -110,6 +110,12 @@ header {
   border: 1px solid var(--border-light);
   border-radius: 99px;
   margin-left: 0.5rem;
+  cursor: pointer;
+  transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease);
+}
+.user-profile-chip:hover {
+  border-color: var(--primary);
+  background: var(--surface);
 }
 .user-avatar {
   width: 24px;
